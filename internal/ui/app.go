@@ -48,6 +48,8 @@ type moduleInfo struct {
 	infoErr   error
 	params    []kmod.Param
 	paramsErr error
+	firmware  []kmod.Firmware // modinfo's firmware files, found or not
+	fwCmd     string
 }
 
 // App is the TUI state. All fields are only touched on the gocui goroutine.

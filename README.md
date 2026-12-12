@@ -101,6 +101,11 @@ The bottom bar shows the keys that apply to the focused panel.
   - `modinfo` fields, signature, dependencies, the devices it drives, and
     parameters with their current values (root-only values are marked
     `(root only)`).
+  - **Firmware**: how many of the firmware files the module lists are
+    missing from `/lib/firmware`. Drivers for many chips list the files of
+    all of them, so a missing file is shown in red only when this boot's
+    kernel log shows the kernel asked for it (`Direct firmware load for …
+    failed`).
   - **Config**: every config entry about the module, from any file, with
     file and line.
   - **Kernel log**: its last 20 kernel messages from this boot, such as
@@ -227,6 +232,9 @@ All read without root:
   differ from the driver name: driver `xhci_hcd` is module `xhci_pci`)
 - `/lib/modules/$(uname -r)/{modules.dep,modules.alias,modules.builtin}`
 - `modinfo <name>` output, loaded lazily per module and cached until `R`
+- Firmware: the files `modinfo` lists, looked up (also as `.zst` / `.xz`) in
+  `/lib/firmware/updates/$(uname -r)`, `/lib/firmware/updates`,
+  `/lib/firmware/$(uname -r)` and `/lib/firmware`, the kernel's search order
 - Secure Boot: `mokutil --sb-state` if installed, otherwise the `SecureBoot`
   EFI variable
 - Device names: `/usr/share/misc/{pci,usb}.ids` when present (USB devices

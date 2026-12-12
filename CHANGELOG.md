@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Firmware check in module Details: how many of the module's firmware files
+  are missing from `/lib/firmware`, with the ones the kernel failed to load
+  this boot (from the kernel log) in red.
 - Serio devices on the Devices tab: the PS/2 keyboard, touchpad and
   TrackPoint of most laptops, with their driver, or `psmouse?` when nothing
   is bound. Unloading the module that drives one (such as `psmouse`) now
@@ -21,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The kernel log of a module also finds messages that spell its name with
+  dashes (`xhci-pci-renesas` for `xhci_pci_renesas`).
 - After unloading a module from the loaded-only list, the list switches to
   all modules and keeps the module selected, so it can be loaded again with
   `l` (it used to vanish and the selection jumped to the top).

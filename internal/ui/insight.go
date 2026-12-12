@@ -39,10 +39,14 @@ func (a *App) kernelLogFor(key string, terms []string) *kernelLog {
 	return a.klog[key]
 }
 
-// moduleLogTerms: the module name, plus driver names that differ from it
-// (module xhci_pci logs as driver xhci_hcd).
+// moduleLogTerms: the module name, its spelling with dashes (module
+// xhci_pci_renesas logs as "xhci-pci-renesas"), plus driver names that
+// differ from it (module xhci_pci logs as driver xhci_hcd).
 func (a *App) moduleLogTerms(name string) []string {
 	terms := []string{name}
+	if dashed := strings.ReplaceAll(name, "_", "-"); dashed != name {
+		terms = append(terms, dashed)
+	}
 	for _, d := range a.devByMod[name] {
 		for _, b := range d.Bindings {
 			if kmod.Normalize(b.Module) == name && b.Driver != "" && b.Driver != name {

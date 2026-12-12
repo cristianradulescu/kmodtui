@@ -20,6 +20,10 @@ Captured verbatim (then trimmed) from Ubuntu 26.04.1, kernel
 - `root/usr/share/misc/{pci,usb}.ids`: real entries for the fixture devices
   (some devices are intentionally absent, as they are upstream).
 - `modinfo/*.txt`: real output; long `alias:`/`firmware:` lists cut short.
+- `root/lib/firmware`: empty placeholders named after real files, for the
+  `firmware:` lines of `modinfo/{amdgpu,mt7925e}.txt` that exist on the
+  machine (`amdgpu/cyan_skillfish_gpu_info.bin` does not). Only the names
+  matter.
 - Serio devices (`root/sys/bus/serio`, `root/sys/module/psmouse`, the
   `psmouse` line of `root/proc/modules`, and the `psmouse`, `serio_raw`,
   `atkbd`, `i8042`, `libps2` and `serio` lines of `modules.*`): captured

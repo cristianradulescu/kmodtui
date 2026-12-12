@@ -559,12 +559,21 @@ func (a *App) moduleInfo(name string) *moduleInfo {
 	a.background(func() func() {
 		info, infoOp := a.src.Modinfo(name, release)
 		params, paramsOp := a.src.Params(name)
+		var fw []kmod.Firmware
+		var fwOp kmod.Op
+		if files := info.All("firmware"); len(files) > 0 {
+			fw, fwOp = a.src.FindFirmware(name, files, release)
+		}
 		return func() {
 			delete(a.pending, key)
-			a.info[key] = &moduleInfo{info: info, infoErr: infoOp.Err, params: params, paramsErr: paramsOp.Err}
+			a.info[key] = &moduleInfo{info: info, infoErr: infoOp.Err, params: params, paramsErr: paramsOp.Err,
+				firmware: fw, fwCmd: fwOp.Cmd}
 			a.logOps(infoOp)
 			if len(params) > 0 || paramsOp.Err != nil {
 				a.logOps(paramsOp)
+			}
+			if len(fw) > 0 {
+				a.logOps(fwOp)
 			}
 			a.detailsDirty = true
 		}
@@ -608,6 +617,7 @@ func (a *App) moduleDetails() string {
 	default:
 		a.modinfoFields(d, e, mi.info)
 	}
+	fwCmds := a.firmwareFields(d, name, mi)
 
 	if e.Module != nil && e.Module.Taint != "" {
 		d.field("Taint", yellow(e.Module.Taint))
@@ -654,6 +664,7 @@ func (a *App) moduleDetails() string {
 	if e.State != kmod.Builtin {
 		cmds = append(cmds, "modprobe --show-depends "+e.Name)
 	}
+	cmds = append(cmds, fwCmds...)
 	if logCmd != "" {
 		cmds = append(cmds, logCmd)
 	}
@@ -696,9 +707,71 @@ func (a *App) modinfoFields(d *details, e kmod.Entry, mi kmod.ModInfo) {
 	if n := len(mi.All("alias")); n > 0 {
 		d.field("Aliases", fmt.Sprintf("%d device patterns", n))
 	}
-	if n := len(mi.All("firmware")); n > 0 {
-		d.field("Firmware", fmt.Sprintf("%d files", n))
+}
+
+// firmwareFields says which of the module's firmware files are missing,
+// and returns the commands that check it. Drivers for many chips list the
+// files of every chip, so a missing file only matters when the kernel log
+// shows the kernel asked for it.
+func (a *App) firmwareFields(d *details, name string, mi *moduleInfo) []string {
+	if mi == nil || len(mi.firmware) == 0 {
+		return nil
 	}
+	cmds := []string{mi.fwCmd}
+	var missing []string
+	for _, f := range mi.firmware {
+		if f.Path == "" {
+			missing = append(missing, f.Name)
+		}
+	}
+	files := fmt.Sprintf("%d files", len(mi.firmware))
+	if len(mi.firmware) == 1 {
+		files = "1 file"
+	}
+	if len(missing) == 0 {
+		d.field("Firmware", files+", "+green("all present"))
+		return cmds
+	}
+	d.field("Firmware", fmt.Sprintf("%s, %d missing", files, len(missing)))
+
+	// Wildcard entries cannot be searched for in the log.
+	var terms []string
+	for _, f := range missing {
+		if !strings.ContainsAny(f, "*?[") {
+			terms = append(terms, f)
+		}
+	}
+	if len(terms) == 0 {
+		return cmds
+	}
+	kl := a.kernelLogFor("fw:"+name, terms)
+	switch {
+	case kl == nil:
+		d.more(dim("checking the kernel log…"))
+		return cmds
+	case kl.err != nil:
+		d.more(dim("kernel log: ") + red(errText(kl.err)))
+		return append(cmds, kl.cmd)
+	}
+	failed := kmod.FirmwareMentioned(terms, kl.lines)
+	for _, f := range failed {
+		d.more(red(f) + dim(" missing, and the kernel asked for it this boot"))
+	}
+	quiet := len(missing) - len(failed)
+	switch {
+	case quiet == 0:
+	case quiet <= 3:
+		for _, f := range missing {
+			if !slices.Contains(failed, f) {
+				d.more(f + dim(" missing, not in this boot's kernel log"))
+			}
+		}
+	case len(failed) == 0:
+		d.more(dim("none in this boot's kernel log (likely files for chips you do not have)"))
+	default:
+		d.more(dim(fmt.Sprintf("%d others missing, not in this boot's kernel log (likely for chips you do not have)", quiet)))
+	}
+	return append(cmds, kl.cmd)
 }
 
 // paramSection merges the parameters modinfo declares with the current

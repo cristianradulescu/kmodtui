@@ -33,6 +33,10 @@ func (fixtureRunner) Run(name string, args ...string) ([]byte, error) {
 		case strings.Contains(pattern, "nvme"):
 			return []byte("2026-10-31T07:48:02+02:00 crimson-labs-01 kernel: nvme nvme0: 16/0/0 default/read/poll queues\n" +
 				"2026-10-24T18:24:08+03:00 crimson-labs-01 kernel: nvme 0000:bf:00.0: platform quirk: setting simple suspend\n"), nil
+		case strings.Contains(pattern, `cyan_skillfish_gpu_info`):
+			// Crafted, in firmware_class's format: the fixture machine has
+			// no failed firmware load.
+			return []byte("2026-10-24T18:24:09+03:00 crimson-labs-01 kernel: amdgpu 0000:c2:00.0: Direct firmware load for amdgpu/cyan_skillfish_gpu_info.bin failed with error -2\n"), nil
 		case strings.Contains(pattern, `0000:c2:00\.0`):
 			return []byte("2026-10-24T18:24:10+03:00 crimson-labs-01 kernel: amdgpu 0000:c2:00.0: enabling device (0006 -> 0007)\n"), nil
 		}
@@ -555,4 +559,32 @@ func TestSerioTouchpad(t *testing.T) {
 	assertContains(t, "confirm", flat(stripSGR(a.viewText(t, viewConfirm))),
 		"drives input device serio serio1 (SynPS/2 Synaptics TouchPad)",
 		"drives input device serio serio6 (TPPS/2 Elan TrackPoint)", "y: run anyway")
+}
+
+// Firmware files: present ones are counted; a missing one is red when the
+// kernel log shows the kernel asked for it, plain otherwise.
+func TestFirmwareInDetails(t *testing.T) {
+	a := newTestApp(t, fixtureRoot, 140, 60)
+	a.selectModule(t, "mt7925e")
+	assertContains(t, "details", flat(stripSGR(a.viewText(t, viewDetails))), "Firmware 2 files, all present",
+		`$ for f in $(modinfo -F firmware mt7925e); do ls /lib/firmware/$f* >/dev/null 2>&1 || echo "missing: $f"; done`)
+}
+
+func TestMissingFirmwareInDetails(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(fixtureRoot)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "lib/firmware/amdgpu/navi12_gpu_info.bin.zst")); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp(t, root, 140, 60)
+	a.selectModule(t, "amdgpu")
+	text := flat(stripSGR(a.viewText(t, viewDetails)))
+	assertContains(t, "details", text, "Firmware 3 files, 2 missing",
+		"amdgpu/cyan_skillfish_gpu_info.bin missing, and the kernel asked for it this boot",
+		"amdgpu/navi12_gpu_info.bin missing, not in this boot's kernel log",
+		`--grep '\b(?:amdgpu/cyan_skillfish_gpu_info\.bin|amdgpu/navi12_gpu_info\.bin)\b'`)
+	assertNotContains(t, "details", text, "arcturus")
+	assertContains(t, "log", a.logText(), "# Firmware files of amdgpu")
 }

@@ -32,7 +32,8 @@ end-to-end check of writes is the user's: they run `sudo make install`.
 - `internal/kmod` - data sources, parsers, validators (`validate.go`) and the
   pure config editors (`bootwrite.go`, `Edit*`). `allconf.go` reads every
   modprobe.d / modules-load.d file with modprobe's override rules;
-  `why.go` explains why a module is loaded; `klog.go` reads the kernel
+  `why.go` explains why a module is loaded; `firmware.go` finds a module's
+  firmware files in the loader's directories; `klog.go` reads the kernel
   journal (`-D <root>/var/log/journal` for a fixture root). Must not import
   gocui or anything UI-related.
 - `packaging/` - polkit policy template; `@HELPER@` is filled in by `make
