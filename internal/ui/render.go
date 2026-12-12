@@ -147,6 +147,10 @@ func (a *App) writeModuleRows(v *gocui.View, width int) {
 		switch {
 		case a.loadedErr != nil && len(a.loaded) == 0:
 			fmt.Fprint(v, red("Cannot list modules: "+errText(a.loadedErr)))
+		case a.filters["modules"] != "" && !a.showAll && a.hiddenMatches() > 0:
+			// Not loaded is not gone: say where the module is.
+			fmt.Fprint(v, dim("No loaded module matches the filter.")+"\n"+
+				fmt.Sprintf("%d more in all modules: press A", a.hiddenMatches()))
 		case a.filters["modules"] != "":
 			fmt.Fprint(v, dim("No modules match the filter"))
 		default:
@@ -193,6 +197,19 @@ func (a *App) writeModuleRows(v *gocui.View, width int) {
 		sb.WriteString("\n")
 	}
 	fmt.Fprint(v, sb.String())
+}
+
+// hiddenMatches counts the modules the loaded-only view leaves out (not
+// loaded, or built in) that match the modules filter.
+func (a *App) hiddenMatches() int {
+	q := strings.ToLower(strings.TrimSpace(a.filters["modules"]))
+	n := 0
+	for _, e := range kmod.Entries(a.loaded, a.idx, true) {
+		if e.State != kmod.Loaded && a.mods.match(e, q) {
+			n++
+		}
+	}
+	return n
 }
 
 // moduleLabel is the module name plus its taint letters, if any.

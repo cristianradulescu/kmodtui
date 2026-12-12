@@ -70,6 +70,8 @@ The bottom bar shows the keys that apply to the focused panel.
 - **[2] Modules** tab: loaded modules with size and use count. Taint letters
   follow the name (`vboxdrv OE`). Press `A` for *all* modules:
   `●` loaded, `○` available but not loaded, `■` built into the kernel.
+  When a filter matches no loaded module but some others, the panel says
+  how many and that `A` shows them.
 - **[2] Devices** tab: PCI and USB devices (root hubs omitted), serio
   devices (the PS/2 keyboard, touchpad and TrackPoint of most laptops, named
   after their input device, such as `SynPS/2 Synaptics TouchPad`) and the

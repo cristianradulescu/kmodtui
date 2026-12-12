@@ -334,6 +334,24 @@ func TestFilter(t *testing.T) {
 	assertContains(t, "screen", a.screen(), "1 of 29")
 }
 
+// A filter that matches only modules the loaded-only view leaves out says
+// so, and A shows them.
+func TestFilterHintsAtAllModules(t *testing.T) {
+	a := newTestApp(t, fixtureRoot, 120, 40)
+	a.mustPress(t, '/')
+	a.typeText(t, "r8169")
+	assertContains(t, "modules", flat(a.viewText(t, viewModules)),
+		"No loaded module matches the filter.", "1 more in all modules: press A")
+	a.mustPress(t, gocui.KeyEnter, 'A')
+	if e, ok := a.mods.selected(); !ok || e.Name != "r8169" {
+		t.Errorf("selected %q, want r8169", e.Name)
+	}
+	// Matching nothing anywhere keeps the plain message.
+	a.mustPress(t, 'A', '/')
+	a.typeText(t, "zzz")
+	assertNotContains(t, "modules", a.viewText(t, viewModules), "press A")
+}
+
 func TestShowAllModules(t *testing.T) {
 	a := newTestApp(t, fixtureRoot, 120, 40)
 	assertContains(t, "bar", a.viewText(t, viewOptions), "All modules: A")

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   TrackPoint of most laptops, with their driver, or `psmouse?` when nothing
   is bound. Unloading the module that drives one (such as `psmouse`) now
   warns that it drives an input device, and only `y` runs it.
+- A filter that matches no loaded module, but some not-loaded or built-in
+  ones, says how many and that `A` shows them, instead of "No modules match
+  the filter".
 - A warning at startup when kmodtui runs as root: it does not need to, and
   polkit then approves every change without asking for a password.
 
