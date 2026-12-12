@@ -6,6 +6,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/jesseduffield/gocui"
@@ -80,6 +81,7 @@ type App struct {
 
 	// exec runs kmodtui-helper through pkexec; tests use a fake.
 	exec executor
+	euid int // effective user id kmodtui runs as; 0 shows the root warning
 
 	// UI state.
 	showAll      bool
@@ -110,6 +112,7 @@ type App struct {
 func New(src *kmod.Source) *App {
 	a := &App{
 		src:     src,
+		euid:    os.Geteuid(),
 		context: viewModules,
 		info:    map[string]*moduleInfo{},
 		pending: map[string]bool{},
@@ -190,7 +193,28 @@ func (a *App) init(g *gocui.Gui) error {
 	}
 	g.SetManagerFunc(a.layout)
 	a.reload()
-	return a.registerBindings()
+	if err := a.registerBindings(); err != nil {
+		return err
+	}
+	if a.euid == 0 {
+		return a.warnRoot()
+	}
+	return nil
+}
+
+// warnRoot says at startup that kmodtui does not need to run as root.
+func (a *App) warnRoot() error {
+	a.logOps(kmod.Op{Desc: "kmodtui runs as root, which it does not need", Cmd: "id -u"})
+	// The popup must open over laid-out views, so the focus it returns to
+	// on close is the Modules panel.
+	if err := a.g.ForceLayoutAndRedraw(); err != nil {
+		return err
+	}
+	return a.showMessage(yellow("kmodtui is running as root, which it does not need.") + "\n\n" +
+		"Run it as your normal user. Changes go through pkexec and\n" +
+		"kmodtui-helper either way, and polkit then asks for your password\n" +
+		"before each one. As root, polkit approves every change without\n" +
+		"asking, and everything kmodtui reads and runs has full privileges.")
 }
 
 // reload reads everything except per-module details, which load lazily.

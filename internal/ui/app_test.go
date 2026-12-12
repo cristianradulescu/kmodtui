@@ -79,6 +79,13 @@ func (f *fakeExecutor) run(args []string) (string, error) {
 // global, so these tests must not run in parallel.
 func newTestApp(t *testing.T, root string, w, h int) *App {
 	t.Helper()
+	return newTestAppAs(t, root, w, h, 1000)
+}
+
+// newTestAppAs is newTestApp running as the given effective user id, so
+// tests behave the same whether or not they run as root.
+func newTestAppAs(t *testing.T, root string, w, h, euid int) *App {
+	t.Helper()
 	g, err := gocui.NewGui(gocui.NewGuiOpts{OutputMode: gocui.OutputTrue, Headless: true, Width: w, Height: h})
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +94,7 @@ func newTestApp(t *testing.T, root string, w, h int) *App {
 	a := New(&kmod.Source{Root: root, Runner: fixtureRunner{}})
 	a.background = func(work func() func()) { work()() }
 	a.exec = &fakeExecutor{}
+	a.euid = euid
 	if err := a.init(g); err != nil {
 		t.Fatal(err)
 	}
@@ -472,5 +480,32 @@ func TestHostileDeviceStringsStayOnOneRow(t *testing.T) {
 	rows := strings.Split(strings.TrimRight(a.viewText(t, viewModules), "\n"), "\n")
 	if len(rows) != 1 || !strings.Contains(rows[0], "Evil�[2J�Fake") {
 		t.Errorf("device rows = %q, want one row with the escape neutralized", rows)
+	}
+}
+
+// Started as root, kmodtui says once that it does not need to be; as a
+// normal user it opens straight on the Modules panel.
+func TestRootWarning(t *testing.T) {
+	a := newTestAppAs(t, fixtureRoot, 140, 45, 0)
+	if a.currentView() != viewMessage {
+		t.Fatalf("focus = %q, want the message popup", a.currentView())
+	}
+	assertContains(t, "message", flat(stripSGR(a.viewText(t, viewMessage))),
+		"kmodtui is running as root, which it does not need.",
+		"Run it as your normal user.", "polkit approves every change without asking")
+	assertContains(t, "log", a.logText(), "$ id -u  # kmodtui runs as root, which it does not need")
+	a.mustPress(t, gocui.KeyEsc)
+	if a.currentView() != viewModules || a.topPopup() != "" {
+		t.Errorf("after closing: focus %q, popups %v; want modules, none", a.currentView(), a.popups)
+	}
+}
+
+func TestNoRootWarningForNormalUser(t *testing.T) {
+	a := newTestApp(t, fixtureRoot, 140, 45)
+	if a.currentView() != viewModules || a.topPopup() != "" {
+		t.Errorf("focus %q, popups %v; want modules, none", a.currentView(), a.popups)
+	}
+	if strings.Contains(a.logText(), "id -u") {
+		t.Error("the root check was logged for a normal user")
 	}
 }

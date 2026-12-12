@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A warning at startup when kmodtui runs as root: it does not need to, and
+  polkit then approves every change without asking for a password.
+
 ### Fixed
 
 - After unloading a module from the loaded-only list, the list switches to
