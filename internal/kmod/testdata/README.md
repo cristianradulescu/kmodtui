@@ -31,6 +31,12 @@ Captured verbatim (then trimmed) from Ubuntu 26.04.1, kernel
   files. `serio1` is a Synaptics touchpad, `serio6` the TrackPoint behind
   its pass-through port, `serio0` the keyboard.
 
+- `root/var/lib/kmodtui-fixture/fwupdmgr-get-devices.json`: `fwupdmgr
+  get-devices --json` (fwupd 2.1.6) from the kernel `7.0.0-48-generic`
+  machine, trimmed to five devices; `Serial` fields removed, and the System
+  Firmware release list cut to two. It stands in for fwupdmgr, which cannot
+  describe a fixture root.
+
 Crafted to cover cases this machine does not have:
 
 - `vboxdrv`, `vboxnetflt`, `vboxnetadp` (out-of-tree, unsigned, taint `OE`),
@@ -38,6 +44,9 @@ Crafted to cover cases this machine does not have:
 - `0000:c3:00.1` (NPU) has its `driver` link removed, so it is an unbound
   device whose module (`amdxdna`) is found through `modules.alias`.
 - `root/etc/*/kmodtui.conf` (kmodtui-managed boot config).
+- The last two entries of the fwupd file match fixture devices: "WD PC
+  SN7100S" (the NVMe at `0000:bf:00.0`, with a newer release flagged
+  `is-upgrade`) and "Integrated Camera" `174F:1826` (not updatable).
 - `root/etc/modprobe.d/fbdev-blacklist.conf`: same name as the packaged file
   in `/usr/lib`, so it must hide it.
 - `root/lib/modprobe.d/aliases.conf`: same name as `/usr/lib`'s, so it must

@@ -60,6 +60,8 @@ type scriptedRunner struct {
 
 func (s scriptedRunner) Run(string, ...string) ([]byte, error) { return []byte(s.out), s.err }
 
+func (scriptedRunner) LookPath(name string) (string, error) { return "/usr/bin/" + name, nil }
+
 func TestKernelLogNoMatchesIsNotAnError(t *testing.T) {
 	src := &Source{Root: "/", Runner: scriptedRunner{out: "-- No entries --\n", err: errors.New("journalctl: exit status 1")}}
 	lines, op := src.KernelLog([]string{"e1000e"}, 20)

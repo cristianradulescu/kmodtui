@@ -25,13 +25,17 @@ type Op struct {
 }
 
 // Runner runs an external command and returns its standard output.
+// LookPath finds a command without running it, for optional tools.
 type Runner interface {
 	Run(name string, args ...string) ([]byte, error)
+	LookPath(name string) (string, error)
 }
 
 // ExecRunner runs commands with os/exec in the C locale. A missing binary
 // yields an error that matches exec.ErrNotFound with errors.Is.
 type ExecRunner struct{}
+
+func (ExecRunner) LookPath(name string) (string, error) { return exec.LookPath(name) }
 
 func (ExecRunner) Run(name string, args ...string) ([]byte, error) {
 	cmd := exec.Command(name, args...)

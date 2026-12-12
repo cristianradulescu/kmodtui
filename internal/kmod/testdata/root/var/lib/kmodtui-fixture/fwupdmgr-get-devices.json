@@ -1,0 +1,323 @@
+{
+  "Devices": [
+    {
+      "Name": "Integrated Camera",
+      "DeviceId": "45e9746679d90a14d1fcba19318b24a3c46a0979",
+      "InstanceIds": [
+        "USB\\VID_13D3&PID_5406"
+      ],
+      "Guid": [
+        "db842a92-1141-541b-965a-2733a5726e17"
+      ],
+      "Plugin": "dfu",
+      "Protocols": [
+        "org.usb.dfu"
+      ],
+      "Flags": [
+        "updatable",
+        "can-emulation-tag"
+      ],
+      "Vendor": "IMC Networks",
+      "VendorIds": [
+        "USB:0x13D3"
+      ],
+      "Version": "63.1",
+      "VersionFormat": "bcd",
+      "VersionRaw": 25345,
+      "Icons": [
+        "camera-web"
+      ],
+      "Created": 1797067058
+    },
+    {
+      "Name": "MTFDHBA512TDV",
+      "DeviceId": "71b677ca0f1bc2c5b804fa1d59e52064ce589293",
+      "InstanceIds": [
+        "NVME\\VEN_1344&DEV_5405",
+        "NVME\\VEN_1344&DEV_5405&SUBSYS_13440100",
+        "Micron MTFDHBA512TDV"
+      ],
+      "Guid": [
+        "2f010a9f-b6cf-5343-ba4d-a21bb7509d8c",
+        "d9643dd5-4069-504c-818b-6e176c681276",
+        "30535335-3757-3439-3937-202020202020",
+        "2b65be04-69ee-528c-a418-aae7519db9b9"
+      ],
+      "Summary": "NVM Express solid state drive",
+      "DetailsUrl": "http://www.lenovo.com/",
+      "Plugin": "nvme",
+      "Protocols": [
+        "org.nvmexpress"
+      ],
+      "Flags": [
+        "internal",
+        "updatable",
+        "require-ac",
+        "supported",
+        "needs-shutdown",
+        "usable-during-update",
+        "can-emulation-tag"
+      ],
+      "Vendor": "Micron",
+      "VendorIds": [
+        "PCI:0x1344"
+      ],
+      "Version": "3011P4LN",
+      "VersionFormat": "plain",
+      "Icons": [
+        "drive-harddisk"
+      ],
+      "Created": 1797067058,
+      "Releases": [
+        {
+          "AppstreamId": "com.lenovo.2300.firmware",
+          "ReleaseId": "13748",
+          "RemoteId": "lvfs",
+          "Name": "2300",
+          "Summary": "Micron 2300 NVMe SSD Firmware for Lenovo PC",
+          "Description": "<p>Supported devices and firmware version: Micron MTFDKBA***TDV 3007P4LN, 3009P4LN, 3010P4LN</p>",
+          "Version": "3011P4LN",
+          "Filename": "Lenovo-Micron-2300-NVMe-3011P4LN.cab",
+          "Protocol": "org.nvmexpress",
+          "Categories": [
+            "X-SolidStateDrive",
+            "X-Device"
+          ],
+          "Checksum": [
+            "1d7f67e523cc39062ff6b7acdff3bb2b8dcef7b9",
+            "15751a0b153a9d08bbaa832bd582efe7b4ee1ddcf27d2bf171ae9c74f71ef24a"
+          ],
+          "License": "LicenseRef-proprietary",
+          "Size": 1466368,
+          "Created": 1654560000,
+          "Locations": [
+            "https://fwupd.org/downloads/15751a0b153a9d08bbaa832bd582efe7b4ee1ddcf27d2bf171ae9c74f71ef24a-Lenovo-Micron-2300-NVMe-3011P4LN.cab"
+          ],
+          "Homepage": "http://www.lenovo.com/",
+          "Urgency": "high",
+          "Vendor": "Lenovo",
+          "Flags": [
+            "trusted-metadata"
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "Radeon Graphics",
+      "DeviceId": "e32966e41f54b47823eef28bd8b4bd9e1018b923",
+      "ParentDeviceId": "4bde70ba4e39b28f9eab1628f9dd6e6244c03027",
+      "CompositeId": "4bde70ba4e39b28f9eab1628f9dd6e6244c03027",
+      "InstanceIds": [
+        "AMD\\113-RENOIR"
+      ],
+      "Guid": [
+        "0891f68d-a336-5866-b615-30b59710ea8e"
+      ],
+      "Summary": "Renoir Generic VBIOS",
+      "Plugin": "amd_gpu",
+      "Flags": [
+        "internal",
+        "can-emulation-tag"
+      ],
+      "Vendor": "AMD",
+      "VendorIds": [
+        "PCI:0x1002"
+      ],
+      "Version": "37",
+      "VersionFormat": "number",
+      "VersionRaw": 37,
+      "Icons": [
+        "video-display"
+      ],
+      "Created": 1797067058
+    },
+    {
+      "Name": "Secure Processor",
+      "DeviceId": "c54ab0237d7a8db8c717b68e0be78e4374a2a079",
+      "ParentDeviceId": "4bde70ba4e39b28f9eab1628f9dd6e6244c03027",
+      "CompositeId": "4bde70ba4e39b28f9eab1628f9dd6e6244c03027",
+      "InstanceIds": [
+        "PCI\\VEN_1022&DEV_15DF"
+      ],
+      "Guid": [
+        "0e8dc554-a0a2-51fb-b439-1eb72b14ec38"
+      ],
+      "Plugin": "pci_psp",
+      "Flags": [
+        "internal",
+        "can-emulation-tag"
+      ],
+      "Vendor": "AMD",
+      "VendorIds": [
+        "PCI:0x1022"
+      ],
+      "Version": "00.11.00.85",
+      "VersionBootloader": "00.11.00.85",
+      "VersionFormat": "plain",
+      "Icons": [
+        "computer"
+      ],
+      "Created": 1797067058
+    },
+    {
+      "Name": "System Firmware",
+      "DeviceId": "f64adcc90f1ca3f2339cd6eb62fd9ddcb472656f",
+      "Guid": [
+        "01453b71-da0c-4832-9f4f-e378245339c7"
+      ],
+      "Summary": "UEFI System Resource Table device (updated via NVRAM)",
+      "DetailsUrl": "http://www.lenovo.com/",
+      "Plugin": "uefi_capsule",
+      "Protocols": [
+        "org.uefi.capsule"
+      ],
+      "Flags": [
+        "internal",
+        "updatable",
+        "require-ac",
+        "supported",
+        "needs-reboot",
+        "can-verify",
+        "usable-during-update"
+      ],
+      "RequestFlags": [
+        "allow-generic-message"
+      ],
+      "Checksums": [
+        "f93b441daf824d907bc234801465f696565427ac",
+        "45fb2ac4d927a8305eb9dcb6fe9812a079ef24c0f9bca6a2d09494638bdc33f3"
+      ],
+      "Vendor": "Lenovo",
+      "VendorIds": [
+        "DMI:LENOVO"
+      ],
+      "Version": "0.1.56",
+      "VersionFormat": "triplet",
+      "VersionRaw": 65592,
+      "Icons": [
+        "computer"
+      ],
+      "Created": 1797067058,
+      "UpdateState": 2,
+      "Releases": [
+        {
+          "AppstreamId": "com.lenovo.ThinkPadR1BET.firmware",
+          "ReleaseId": "143233",
+          "RemoteId": "lvfs",
+          "Name": "ThinkPad T14/P14s Gen 1 AMD",
+          "Summary": "Lenovo ThinkPad T14/P14s Gen 1 AMD System Firmware",
+          "Description": "<p>revert F10 FitDiagnostics to V4.28 to fixed an issue where system will boot into shell after press F10.</p>",
+          "Version": "0.1.56",
+          "Filename": "r1bul87w.cab",
+          "Protocol": "org.uefi.capsule",
+          "Categories": [
+            "X-System"
+          ],
+          "Checksum": [
+            "e34001a2b1eb858865b6e43a07113cba295a7f54",
+            "c50cbac0ba4f9e071e34eb25875f3da0972cc61fa64265c44ee9b18853acba96"
+          ],
+          "License": "LicenseRef-proprietary",
+          "Size": 17910896,
+          "Created": 1780531200,
+          "Locations": [
+            "https://fwupd.org/downloads/c50cbac0ba4f9e071e34eb25875f3da0972cc61fa64265c44ee9b18853acba96-r1bul87w.cab"
+          ],
+          "Homepage": "http://www.lenovo.com/",
+          "Urgency": "high",
+          "Vendor": "Lenovo",
+          "Flags": [
+            "trusted-metadata"
+          ]
+        },
+        {
+          "AppstreamId": "com.lenovo.ThinkPadR1BET.firmware",
+          "ReleaseId": "138155",
+          "RemoteId": "lvfs",
+          "Name": "ThinkPad T14/P14s Gen 1 AMD",
+          "Summary": "Lenovo ThinkPad T14/P14s Gen 1 AMD System Firmware",
+          "Description": "<p>This stable release fixes the following issues:</p><ul><li>Update copyright to 2026.</li><li>Add support MSFT 2023 cert.</li></ul>",
+          "Version": "0.1.54",
+          "Filename": "r1bul85w.cab",
+          "Protocol": "org.uefi.capsule",
+          "Categories": [
+            "X-System"
+          ],
+          "Checksum": [
+            "a45617d19dc4818079d7e5791ae3724c6ee0cd25",
+            "8e9552e95df79587ee83935a39bf54fa4eeac83d72d4d084fe512b1378a64129"
+          ],
+          "License": "LicenseRef-proprietary",
+          "Size": 17910896,
+          "Created": 1777507200,
+          "Locations": [
+            "https://fwupd.org/downloads/8e9552e95df79587ee83935a39bf54fa4eeac83d72d4d084fe512b1378a64129-r1bul85w.cab"
+          ],
+          "Homepage": "http://www.lenovo.com/",
+          "Urgency": "high",
+          "Vendor": "Lenovo",
+          "Flags": [
+            "trusted-metadata",
+            "is-downgrade"
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "WD PC SN7100S",
+      "DeviceId": "crafted0nvme0000000000000000000000000000",
+      "InstanceIds": [
+        "NVME\\VEN_15B7&DEV_5044",
+        "NVME\\VEN_15B7&DEV_5044&SUBSYS_15B71501"
+      ],
+      "Summary": "NVM Express solid state drive",
+      "Plugin": "nvme",
+      "Flags": [
+        "internal",
+        "updatable",
+        "require-ac",
+        "supported",
+        "needs-shutdown"
+      ],
+      "Vendor": "Sandisk",
+      "VendorIds": [
+        "PCI:0x15B7"
+      ],
+      "Version": "7615M0WD",
+      "VersionFormat": "plain",
+      "Releases": [
+        {
+          "Version": "7618M0WD",
+          "Flags": [
+            "trusted-metadata",
+            "is-upgrade"
+          ],
+          "Name": "SN7100S"
+        },
+        {
+          "Version": "7615M0WD",
+          "Flags": [
+            "trusted-metadata"
+          ],
+          "Name": "SN7100S"
+        }
+      ]
+    },
+    {
+      "Name": "Integrated Camera",
+      "DeviceId": "crafted0camera00000000000000000000000000",
+      "InstanceIds": [
+        "USB\\VID_174F&PID_1826"
+      ],
+      "Plugin": "uvc",
+      "Flags": [
+        "can-emulation-tag"
+      ],
+      "Vendor": "Syntek",
+      "VendorIds": [
+        "USB:0x174F"
+      ],
+      "Version": "10.10"
+    }
+  ]
+}

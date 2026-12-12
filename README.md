@@ -112,7 +112,12 @@ The bottom bar shows the keys that apply to the focused panel.
     firmware loading or probe errors.
 
   For a device: IDs, class, driver, module, modalias, USB interfaces, and
-  its kernel log.
+  its kernel log. If fwupd is installed and knows the device (matched by
+  vendor and product ID): its firmware version, and whether fwupd's local
+  metadata has a newer release, with the `fwupdmgr update` command to run
+  yourself. kmodtui never updates firmware and never downloads metadata
+  (`fwupdmgr refresh` does). Without fwupd, Details shows nothing about it
+  and the command log says so.
 - **Command log**: every read kmodtui performed, as the command you would
   run yourself.
 
@@ -232,6 +237,8 @@ All read without root:
   differ from the driver name: driver `xhci_hcd` is module `xhci_pci`)
 - `/lib/modules/$(uname -r)/{modules.dep,modules.alias,modules.builtin}`
 - `modinfo <name>` output, loaded lazily per module and cached until `R`
+- Device firmware: `fwupdmgr get-devices --json`, when fwupd is installed
+  (no root needed)
 - Firmware: the files `modinfo` lists, looked up (also as `.zst` / `.xz`) in
   `/lib/firmware/updates/$(uname -r)`, `/lib/firmware/updates`,
   `/lib/firmware/$(uname -r)` and `/lib/firmware`, the kernel's search order

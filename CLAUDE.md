@@ -33,7 +33,8 @@ end-to-end check of writes is the user's: they run `sudo make install`.
   pure config editors (`bootwrite.go`, `Edit*`). `allconf.go` reads every
   modprobe.d / modules-load.d file with modprobe's override rules;
   `why.go` explains why a module is loaded; `firmware.go` finds a module's
-  firmware files in the loader's directories; `klog.go` reads the kernel
+  firmware files in the loader's directories; `fwupd.go` reads device
+  firmware from fwupd and matches it to devices; `klog.go` reads the kernel
   journal (`-D <root>/var/log/journal` for a fixture root). Must not import
   gocui or anything UI-related.
 - `packaging/` - polkit policy template; `@HELPER@` is filled in by `make
@@ -83,8 +84,12 @@ end-to-end check of writes is the user's: they run `sudo make install`.
 ## Rules
 
 - **Every** filesystem read goes through `kmod.Source` (injectable root), and
-  every external command goes through `kmod.Runner`. No direct `os.ReadFile`
-  or `exec.Command` outside those.
+  every external command goes through `kmod.Runner` (`LookPath` checks an
+  optional tool such as fwupdmgr without running it). No direct
+  `os.ReadFile` or `exec.Command` outside those.
+- Commands that cannot be pointed at a fixture root never run for one:
+  `fwupdmgr` output comes from `kmod.FwupdFixture` inside the root instead,
+  and the tool counts as not installed when that file is missing.
 - Every read or action returns a `kmod.Op` with a short description and the
   exact equivalent CLI command; the UI appends it to the command log. This is
   the core promise of the tool: the user can always fall back to the CLI.

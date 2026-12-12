@@ -76,7 +76,8 @@ type App struct {
 	allConf    []kmod.BootEntry // every modprobe.d / modules-load.d entry
 	allConfErr error
 	mounts     map[string][]string
-	initramfs  bool // /etc/modprobe.d changed after the initramfs was built
+	fwupd      []kmod.FwupdDevice // nil until loaded, and when fwupd is unavailable
+	initramfs  bool               // /etc/modprobe.d changed after the initramfs was built
 	info       map[string]*moduleInfo
 	pending    map[string]bool
 	klog       map[string]*kernelLog // kernel messages per module or device
@@ -253,6 +254,7 @@ func (a *App) reload() {
 
 	a.mounts, op = a.src.Mounts()
 	a.logOps(op)
+	a.loadFwupd()
 	a.initramfs, op = a.src.InitramfsPending(a.status.Release)
 	a.logOps(op)
 
@@ -263,6 +265,24 @@ func (a *App) reload() {
 	a.bootList.set(a.boot)
 	a.allList.set(a.allConf)
 	a.changes.set(a.computeChanges())
+}
+
+// loadFwupd asks fwupd about device firmware in the background. Without
+// fwupdmgr, Details shows nothing about it and the log says so once.
+func (a *App) loadFwupd() {
+	a.background(func() func() {
+		devs, op := a.src.FwupdDevices()
+		return func() {
+			a.fwupd = devs
+			switch {
+			case errors.Is(op.Err, kmod.ErrNoFwupd):
+				a.appendLog(dim("Device firmware versions are not shown: " + op.Err.Error()))
+			default:
+				a.logOps(op)
+			}
+			a.detailsDirty = true
+		}
+	})
 }
 
 func firstErr(ops []kmod.Op) error {

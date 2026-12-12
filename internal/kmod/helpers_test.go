@@ -37,6 +37,16 @@ func (f *fakeRunner) Run(name string, args ...string) ([]byte, error) {
 	return nil, &exec.Error{Name: name, Err: exec.ErrNotFound}
 }
 
+// LookPath finds a command when outputs has a line for it.
+func (f *fakeRunner) LookPath(name string) (string, error) {
+	for line := range f.outputs {
+		if strings.HasPrefix(line, name+" ") {
+			return "/usr/bin/" + name, nil
+		}
+	}
+	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
 func fixtureSource(t *testing.T) (*Source, *fakeRunner) {
 	t.Helper()
 	r := &fakeRunner{}

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Device firmware from fwupd in device Details, when fwupd is installed:
+  the firmware version and whether fwupd's local metadata has a newer
+  release, with the `fwupdmgr update` command. Nothing is shown without
+  fwupd.
 - Firmware check in module Details: how many of the module's firmware files
   are missing from `/lib/firmware`, with the ones the kernel failed to load
   this boot (from the kernel log) in red.

@@ -884,6 +884,7 @@ func (a *App) deviceDetails() string {
 			cmds = append(cmds, "modprobe --resolve-alias "+shellQuote(b.Modalias))
 		}
 	}
+	cmds = append(cmds, a.fwupdFields(d, dev)...)
 	if mods := dev.Drivers(); len(mods) > 0 {
 		d.line("")
 		d.line(dim("Press enter to open " + mods[0] + " in the Modules tab."))
@@ -896,6 +897,36 @@ func (a *App) deviceDetails() string {
 	}
 	d.commands(slices.Compact(cmds)...)
 	return d.String()
+}
+
+// fwupdFields shows the device's firmware as fwupd knows it, and returns
+// the commands for it. Nothing when fwupd does not know the device or is
+// not installed.
+func (a *App) fwupdFields(d *details, dev kmod.Device) []string {
+	fws := kmod.FwupdFor(dev, a.fwupd)
+	if len(fws) == 0 {
+		return nil
+	}
+	cmds := []string{"fwupdmgr get-devices --json"}
+	for i, f := range fws {
+		if i > 0 {
+			d.line("")
+		}
+		d.field("Firmware", f.Version+dim(" (fwupd: "+f.Name+")"))
+		switch {
+		case len(f.Upgrades) > 0:
+			d.more(yellow("update available: "+strings.Join(f.Upgrades, ", ")) + dim(" (per fwupd's local metadata)"))
+			cmds = append(cmds, "fwupdmgr update "+f.ID)
+		case f.Updatable():
+			d.more(dim("no newer release in fwupd's local metadata (fwupdmgr refresh updates it)"))
+		default:
+			d.more(dim("not updatable through fwupd"))
+		}
+		if len(f.Problems) > 0 {
+			d.more(yellow("cannot update now: " + strings.Join(f.Problems, ", ")))
+		}
+	}
+	return cmds
 }
 
 func idText(name, id string) string {

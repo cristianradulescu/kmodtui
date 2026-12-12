@@ -25,6 +25,12 @@ const (
 // behaves like a missing binary.
 type fixtureRunner struct{}
 
+// LookPath: optional tools are looked up on the live system only; a
+// fixture root keeps their output in files instead.
+func (fixtureRunner) LookPath(name string) (string, error) {
+	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
 func (fixtureRunner) Run(name string, args ...string) ([]byte, error) {
 	if name == "journalctl" {
 		// Real lines from the machine the fixtures come from.
@@ -587,4 +593,45 @@ func TestMissingFirmwareInDetails(t *testing.T) {
 		`--grep '\b(?:amdgpu/cyan_skillfish_gpu_info\.bin|amdgpu/navi12_gpu_info\.bin)\b'`)
 	assertNotContains(t, "details", text, "arcturus")
 	assertContains(t, "log", a.logText(), "# Firmware files of amdgpu")
+}
+
+func (a *App) selectDevice(t *testing.T, key string) string {
+	t.Helper()
+	if a.tab != tabDevices {
+		a.mustPress(t, ']')
+	}
+	if !a.devs.selectKey(key) {
+		t.Fatalf("device %s not in the list", key)
+	}
+	a.syncModulesSelection()
+	a.renderDetails()
+	return flat(stripSGR(a.viewText(t, viewDetails)))
+}
+
+// Device firmware from fwupd, matched by vendor and product ID.
+func TestFwupdInDeviceDetails(t *testing.T) {
+	a := newTestApp(t, fixtureRoot, 140, 60)
+	assertContains(t, "log", a.logText(), "$ fwupdmgr get-devices --json  # Device firmware known to fwupd")
+
+	assertContains(t, "nvme", a.selectDevice(t, "pci0000:bf:00.0"),
+		"Firmware 7615M0WD (fwupd: WD PC SN7100S)", "update available: 7618M0WD (per fwupd's local metadata)",
+		"$ fwupdmgr get-devices --json", "$ fwupdmgr update crafted0nvme0000000000000000000000000000")
+	assertContains(t, "camera", a.selectDevice(t, "usb1-1"), "Firmware 10.10 (fwupd: Integrated Camera)", "not updatable through fwupd")
+	assertNotContains(t, "gpu", a.selectDevice(t, "pci0000:c2:00.0"), "fwupd")
+}
+
+// Without fwupdmgr nothing about device firmware is shown; the log says why.
+func TestFwupdNotAvailable(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(fixtureRoot)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, kmod.FwupdFixture)); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp(t, root, 140, 60)
+	assertContains(t, "log", a.logText(), "Device firmware versions are not shown: fwupdmgr is not installed (Ubuntu package: fwupd)")
+	assertNotContains(t, "log", a.logText(), "$ fwupdmgr")
+	text := a.selectDevice(t, "pci0000:bf:00.0")
+	assertNotContains(t, "nvme", text, "fwupd", "Firmware")
 }
