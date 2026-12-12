@@ -85,6 +85,9 @@ func (s *Source) InitramfsPending(release string) (bool, Op) {
 // DeviceRole classifies a device as "storage", "network", "display",
 // "wireless" or "input", or "" when losing its driver is no big deal.
 func DeviceRole(d Device) string {
+	if d.Bus == "serio" {
+		return "input" // keyboard, touchpad or TrackPoint
+	}
 	if d.Bus == "pci" && len(d.Class) >= 2 {
 		switch d.Class[:2] {
 		case "01":

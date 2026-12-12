@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Serio devices on the Devices tab: the PS/2 keyboard, touchpad and
+  TrackPoint of most laptops, with their driver, or `psmouse?` when nothing
+  is bound. Unloading the module that drives one (such as `psmouse`) now
+  warns that it drives an input device, and only `y` runs it.
 - A warning at startup when kmodtui runs as root: it does not need to, and
   polkit then approves every change without asking for a password.
 

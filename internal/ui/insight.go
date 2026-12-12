@@ -55,7 +55,7 @@ func (a *App) moduleLogTerms(name string) []string {
 
 // deviceLogTerms: the device address and its USB interfaces.
 func deviceLogTerms(d kmod.Device) []string {
-	if d.Bus == "pci" {
+	if d.Bus == "pci" || d.Bus == "serio" {
 		return []string{d.Addr}
 	}
 	terms := []string{"usb " + d.Addr}

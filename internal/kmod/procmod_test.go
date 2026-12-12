@@ -81,8 +81,8 @@ func TestLoadedModules(t *testing.T) {
 		t.Fatalf("LoadedModules: %v", op.Err)
 	}
 	assertEqual(t, "cmd", op.Cmd, "lsmod")
-	if len(mods) != 28 {
-		t.Errorf("got %d modules, want 28", len(mods))
+	if len(mods) != 29 {
+		t.Errorf("got %d modules, want 29", len(mods))
 	}
 	byName := map[string]Module{}
 	for _, m := range mods {

@@ -116,6 +116,12 @@ func TestImpact(t *testing.T) {
 			"drives display device pci 0000:c2:00.0 (Krackan [Radeon 840M / 860M Graphics])",
 		}},
 		{"btusb", []string{"drives wireless device usb 3-5 (Wireless_Device)"}},
+		// The touchpad and the TrackPoint behind it: unloading psmouse
+		// leaves you without a pointer.
+		{"psmouse", []string{
+			"drives input device serio serio1 (SynPS/2 Synaptics TouchPad)",
+			"drives input device serio serio6 (TPPS/2 Elan TrackPoint)",
+		}},
 		{"mt7925e", []string{"drives network device pci 0000:c1:00.0 (MT7925 802.11be 160MHz 2x2 PCIe Wireless Network Adapter [Filogic 360])"}},
 		{"vfat", []string{"provides the vfat filesystem mounted at /boot/efi"}},
 		{"fuse", []string{"provides the fuse.portal filesystem mounted at /run/user/1000/doc"}},

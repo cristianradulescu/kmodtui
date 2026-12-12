@@ -29,3 +29,5 @@ kernel/net/mac80211/mac80211.ko.zst: kernel/net/wireless/cfg80211.ko.zst kernel/
 updates/dkms/vboxdrv.ko.zst:
 updates/dkms/vboxnetflt.ko.zst: updates/dkms/vboxdrv.ko.zst
 updates/dkms/vboxnetadp.ko.zst: updates/dkms/vboxdrv.ko.zst
+kernel/drivers/input/serio/serio_raw.ko.zst:
+kernel/drivers/input/mouse/psmouse.ko.zst:

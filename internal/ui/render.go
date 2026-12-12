@@ -225,19 +225,20 @@ func (a *App) writeDeviceRows(v *gocui.View, width int) {
 		}
 		return
 	}
-	addrW, modW := 7, 1
+	busW, addrW, modW := 3, 7, 1
 	for i := 0; i < a.devs.len(); i++ {
 		d := a.devs.at(i)
+		busW = max(busW, len(d.Bus))
 		addrW = max(addrW, len(shortAddr(d)))
 		modW = max(modW, len(driverText(d)))
 	}
 	modW = min(modW, 18)
-	nameW := max(width-3-1-addrW-1-modW-1, 8)
+	nameW := max(width-busW-1-addrW-1-modW-1, 8)
 
 	var sb strings.Builder
 	for i := 0; i < a.devs.len(); i++ {
 		d := a.devs.at(i)
-		sb.WriteString(dim(d.Bus) + " " + fit(shortAddr(d), addrW) + " " + fit(deviceName(d), nameW) + " ")
+		sb.WriteString(dim(fit(d.Bus, busW)) + " " + fit(shortAddr(d), addrW) + " " + fit(deviceName(d), nameW) + " ")
 		mod := fit(driverText(d), modW)
 		switch {
 		case len(d.Drivers()) > 0:
@@ -761,17 +762,30 @@ func (a *App) deviceDetails() string {
 	d.line(bold(deviceName(dev)))
 	d.line("")
 	d.field("Address", dev.Bus+" "+dev.Addr)
-	d.field("Vendor", idText(dev.Vendor, dev.VendorID))
-	d.field("Product", idText(dev.Product, dev.ProductID))
+	if dev.Bus == "serio" {
+		// No IDs: the port and, while a driver is bound, its input device.
+		d.field("Port", dev.ClassName)
+		if dev.Product != "" {
+			d.field("Input", dev.Product)
+		}
+	} else {
+		d.field("Vendor", idText(dev.Vendor, dev.VendorID))
+		d.field("Product", idText(dev.Product, dev.ProductID))
+	}
 	if dev.Bus == "pci" {
 		d.field("Class", idText(dev.ClassName, dev.Class))
 	}
 
 	var cmds []string
-	if dev.Bus == "pci" {
+	switch dev.Bus {
+	case "pci":
 		cmds = append(cmds, "lspci -nnk -s "+dev.Addr)
 		a.bindingFields(d, dev.Bindings[0])
-	} else {
+	case "serio":
+		p := "/sys/bus/serio/devices/" + dev.Addr
+		cmds = append(cmds, "grep -H . "+p+"/description "+p+"/input/*/name", "readlink "+p+"/driver")
+		a.bindingFields(d, dev.Bindings[0])
+	default:
 		cmds = append(cmds, "lsusb -t", "lsusb -d "+dev.VendorID+":"+dev.ProductID)
 		a.interfaceRows(d, dev.Bindings)
 	}

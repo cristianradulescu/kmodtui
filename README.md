@@ -70,8 +70,10 @@ The bottom bar shows the keys that apply to the focused panel.
 - **[2] Modules** tab: loaded modules with size and use count. Taint letters
   follow the name (`vboxdrv OE`). Press `A` for *all* modules:
   `●` loaded, `○` available but not loaded, `■` built into the kernel.
-- **[2] Devices** tab: PCI and USB devices (root hubs omitted) and the module
-  bound to each. `amdxdna?` means no driver is bound and `modules.alias`
+- **[2] Devices** tab: PCI and USB devices (root hubs omitted), serio
+  devices (the PS/2 keyboard, touchpad and TrackPoint of most laptops, named
+  after their input device, such as `SynPS/2 Synaptics TouchPad`) and the
+  module bound to each. `amdxdna?` means no driver is bound and `modules.alias`
   suggests that module; `—` means unbound with no candidate. `Enter` jumps to
   the module (switching to "all" if it is not loaded).
 - **[3] Boot config** has two tabs. *Boot config*: the entries in the two
@@ -211,7 +213,9 @@ All read without root:
 
 - `/proc/modules`, `/proc/sys/kernel/{osrelease,tainted}`
 - `/sys/module/<name>/parameters/*`
-- `/sys/bus/{pci,usb}/devices/*` (`driver`, `modalias`, IDs, class) and
+- `/sys/bus/{pci,usb}/devices/*` (`driver`, `modalias`, IDs, class),
+  `/sys/bus/serio/devices/*` (`driver`, `modalias`, `description`,
+  `input/*/name`) and
   `/sys/bus/*/drivers/<driver>/module` (the module behind a driver, which can
   differ from the driver name: driver `xhci_hcd` is module `xhci_pci`)
 - `/lib/modules/$(uname -r)/{modules.dep,modules.alias,modules.builtin}`

@@ -98,7 +98,7 @@ func TestLoadDepIndex(t *testing.T) {
 	assertEqual(t, "cmd", ops[0].Cmd, "cat /lib/modules/7.0.0-38-generic/modules.dep")
 	assertEqual(t, "vboxnetflt deps", idx.Deps("vboxnetflt"), []string{"vboxdrv"})
 	assertEqual(t, "vboxdrv required by", idx.RequiredBy("vboxdrv"), []string{"vboxnetadp", "vboxnetflt"})
-	assertEqual(t, "builtin", idx.BuiltinNames(), []string{"ext4", "usbcore", "xhci_hcd", "xhci_pci"})
+	assertEqual(t, "builtin", idx.BuiltinNames(), []string{"atkbd", "ext4", "i8042", "libps2", "serio", "usbcore", "xhci_hcd", "xhci_pci"})
 	assertEqual(t, "xhci_pci builtin", idx.IsBuiltin("xhci-pci"), true)
 	assertEqual(t, "nvme builtin", idx.IsBuiltin("nvme"), false)
 }
@@ -140,8 +140,8 @@ func TestEntries(t *testing.T) {
 	}
 
 	all := Entries(loaded, idx, true)
-	assertEqual(t, "available", names(all, Available), []string{"amdxdna", "e1000e", "r8169"})
-	assertEqual(t, "builtin", names(all, Builtin), []string{"ext4", "usbcore", "xhci_hcd", "xhci_pci"})
+	assertEqual(t, "available", names(all, Available), []string{"amdxdna", "e1000e", "r8169", "serio_raw"})
+	assertEqual(t, "builtin", names(all, Builtin), []string{"atkbd", "ext4", "i8042", "libps2", "serio", "usbcore", "xhci_hcd", "xhci_pci"})
 	for i := 1; i < len(all); i++ {
 		if all[i-1].Name > all[i].Name {
 			t.Fatalf("not sorted: %s before %s", all[i-1].Name, all[i].Name)

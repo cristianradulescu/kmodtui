@@ -24,3 +24,7 @@ alias pci:v00001D17d00009145sv*sd*bc*sc*i* snd_hda_intel
 alias pci:v00001022d000017F0sv*sd*bc*sc*i* amdxdna
 alias pci:v00001022d00001502sv*sd*bc*sc*i* amdxdna
 alias usb:v*p*d*dc*dsc*dp*icE0isc01ip01in* btusb
+alias serio:ty06pr*id*ex* serio_raw
+alias serio:ty01pr*id*ex* serio_raw
+alias serio:ty05pr*id*ex* psmouse
+alias serio:ty01pr*id*ex* psmouse

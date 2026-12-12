@@ -1,6 +1,8 @@
 package kmod
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -16,7 +18,10 @@ func TestDevicesFixture(t *testing.T) {
 			t.Fatalf("%s: %v", op.Desc, op.Err)
 		}
 	}
-	assertEqual(t, "commands", []string{ops[0].Cmd, ops[1].Cmd}, []string{"lspci -nnk", "lsusb -t"})
+	assertEqual(t, "commands", []string{ops[0].Cmd, ops[1].Cmd, ops[2].Cmd}, []string{
+		"lspci -nnk", "lsusb -t",
+		"grep -H . /sys/bus/serio/devices/*/description /sys/bus/serio/devices/*/input/*/name; ls -l /sys/bus/serio/devices/*/driver",
+	})
 
 	byAddr := map[string]Device{}
 	var addrs []string
@@ -28,7 +33,7 @@ func TestDevicesFixture(t *testing.T) {
 	assertEqual(t, "addresses", addrs, []string{
 		"0000:00:00.0", "0000:00:01.1", "0000:bf:00.0", "0000:c1:00.0",
 		"0000:c2:00.0", "0000:c2:00.1", "0000:c2:00.4", "0000:c3:00.1",
-		"1-1", "3-5",
+		"1-1", "3-5", "serio0", "serio1", "serio6",
 	})
 
 	tests := []struct {
@@ -109,6 +114,32 @@ func TestDevicesFixture(t *testing.T) {
 			binding0: Binding{Path: "3-5:1.0", Modalias: "usb:v0489pE111d0100dcEFdsc02dp01icE0isc01ip01in00",
 				Class: "e0", ClassName: "Wireless", Driver: "btusb", Module: "btusb"},
 		},
+		{
+			// serio: named by the input device on the port; built-in driver.
+			addr:      "serio0",
+			product:   "AT Translated Set 2 keyboard",
+			className: "i8042 KBD port",
+			drivers:   []string{"atkbd"},
+			binding0: Binding{Path: "serio0", Modalias: "serio:ty06pr00id00ex00",
+				ClassName: "i8042 KBD port", Driver: "atkbd", Module: "atkbd", Builtin: true},
+		},
+		{
+			addr:      "serio1",
+			product:   "SynPS/2 Synaptics TouchPad",
+			className: "i8042 AUX port",
+			drivers:   []string{"psmouse"},
+			binding0: Binding{Path: "serio1", Modalias: "serio:ty01pr00id00ex00",
+				ClassName: "i8042 AUX port", Driver: "psmouse", Module: "psmouse"},
+		},
+		{
+			// A TrackPoint behind the touchpad's pass-through port.
+			addr:      "serio6",
+			product:   "TPPS/2 Elan TrackPoint",
+			className: "Synaptics pass-through",
+			drivers:   []string{"psmouse"},
+			binding0: Binding{Path: "serio6", Modalias: "serio:ty05pr00id00ex00",
+				ClassName: "Synaptics pass-through", Driver: "psmouse", Module: "psmouse"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.addr, func(t *testing.T) {
@@ -131,6 +162,37 @@ func TestDevicesFixture(t *testing.T) {
 	byMod := DevicesByModule(devs)
 	assertEqual(t, "uvcvideo devices", len(byMod["uvcvideo"]), 1) // three interfaces, one device
 	assertEqual(t, "amdgpu device", byMod["amdgpu"][0].Addr, "0000:c2:00.0")
+	assertEqual(t, "psmouse devices", len(byMod["psmouse"]), 2)
+}
+
+// With psmouse unloaded the touchpad port has no driver and no input
+// device: it is named by its description, and modules.alias suggests
+// psmouse (and serio_raw, which also matches PS/2 ports).
+func TestSerioUnbound(t *testing.T) {
+	src, _ := fixtureSource(t)
+	aliases, _ := src.LoadAliasIndex(release)
+	root := t.TempDir()
+	dev := filepath.Join(root, "sys/bus/serio/devices/serio1")
+	if err := os.MkdirAll(dev, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"description": "i8042 AUX port\n", "modalias": "serio:ty01pr00id00ex00\n"} {
+		if err := os.WriteFile(filepath.Join(dev, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	devs, ops := (&Source{Root: root}).Devices(aliases)
+	if ops[2].Err != nil {
+		t.Fatal(ops[2].Err)
+	}
+	if len(devs) != 1 {
+		t.Fatalf("devs = %v, want only serio1", devs)
+	}
+	d := devs[0]
+	assertEqual(t, "product", d.Product, "")
+	assertEqual(t, "class", d.ClassName, "i8042 AUX port")
+	assertEqual(t, "unbound", d.Unbound(), true)
+	assertEqual(t, "candidates", d.Candidates(), []string{"psmouse", "serio_raw"})
 }
 
 func TestDevicesEmptyRoot(t *testing.T) {
@@ -140,6 +202,9 @@ func TestDevicesEmptyRoot(t *testing.T) {
 	}
 	if ops[1].Err != nil {
 		t.Errorf("missing USB bus should not be an error: %v", ops[1].Err)
+	}
+	if ops[2].Err != nil {
+		t.Errorf("missing serio bus should not be an error: %v", ops[2].Err)
 	}
 	if len(devs) != 0 {
 		t.Errorf("devs = %v", devs)

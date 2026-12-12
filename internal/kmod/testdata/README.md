@@ -20,6 +20,12 @@ Captured verbatim (then trimmed) from Ubuntu 26.04.1, kernel
 - `root/usr/share/misc/{pci,usb}.ids`: real entries for the fixture devices
   (some devices are intentionally absent, as they are upstream).
 - `modinfo/*.txt`: real output; long `alias:`/`firmware:` lists cut short.
+- Serio devices (`root/sys/bus/serio`, `root/sys/module/psmouse`, the
+  `psmouse` line of `root/proc/modules`, and the `psmouse`, `serio_raw`,
+  `atkbd`, `i8042`, `libps2` and `serio` lines of `modules.*`): captured
+  later, on kernel `7.0.0-48-generic`, and added to the `7.0.0-38-generic`
+  files. `serio1` is a Synaptics touchpad, `serio6` the TrackPoint behind
+  its pass-through port, `serio0` the keyboard.
 
 Crafted to cover cases this machine does not have:
 

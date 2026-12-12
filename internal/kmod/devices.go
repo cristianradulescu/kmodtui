@@ -26,16 +26,17 @@ type Binding struct {
 	Candidates []string
 }
 
-// Device is a PCI device or a USB device (not root hubs).
+// Device is a PCI device, a USB device (not root hubs) or a serio port
+// (PS/2 keyboard, touchpad, TrackPoint).
 type Device struct {
-	Bus       string // "pci" or "usb"
-	Addr      string // "0000:c2:00.0", "1-1"
+	Bus       string // "pci", "usb" or "serio"
+	Addr      string // "0000:c2:00.0", "1-1", "serio1"
 	VendorID  string // lowercase hex, "1002"
 	ProductID string
-	Class     string // PCI: "038000"; USB: bDeviceClass
+	Class     string // PCI: "038000"; USB: bDeviceClass; serio: ""
 	Vendor    string // names from sysfs or the ID database; may be ""
-	Product   string
-	ClassName string
+	Product   string // serio: the input device's name, while one is bound
+	ClassName string // serio: the port description, "i8042 AUX port"
 	Bindings  []Binding
 }
 
@@ -91,12 +92,13 @@ func DevicesByModule(devs []Device) map[string][]Device {
 	return m
 }
 
-// Devices lists PCI and USB devices with their drivers and modules. aliases
-// may be nil; it is used to suggest modules for unbound devices.
+// Devices lists PCI, USB and serio devices with their drivers and modules.
+// aliases may be nil; it is used to suggest modules for unbound devices.
 func (s *Source) Devices(aliases *AliasIndex) ([]Device, []Op) {
 	pci, pciOp := s.pciDevices(aliases)
 	usb, usbOp := s.usbDevices(aliases)
-	return append(pci, usb...), []Op{pciOp, usbOp}
+	serio, serioOp := s.serioDevices(aliases)
+	return slices.Concat(pci, usb, serio), []Op{pciOp, usbOp, serioOp}
 }
 
 func (s *Source) pciDevices(aliases *AliasIndex) ([]Device, Op) {
@@ -172,6 +174,40 @@ func (s *Source) usbDevices(aliases *AliasIndex) ([]Device, Op) {
 		if len(d.Bindings) > 0 {
 			d.ClassName = d.Bindings[0].ClassName
 		}
+		devs = append(devs, d)
+	}
+	return devs, op
+}
+
+// serioDevices lists serio ports: the PS/2 keyboard, touchpad and
+// TrackPoint of most laptops. They have no vendor or product IDs. The input
+// device a driver creates on the port names it ("SynPS/2 Synaptics
+// TouchPad"); with no driver bound only the port description is left.
+func (s *Source) serioDevices(aliases *AliasIndex) ([]Device, Op) {
+	const dir = "/sys/bus/serio/devices"
+	op := Op{
+		Desc: "List serio (PS/2) devices and drivers",
+		Cmd:  "grep -H . " + dir + "/*/description " + dir + "/*/input/*/name; ls -l " + dir + "/*/driver",
+	}
+	entries, err := s.readDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, op // no serio bus (VMs, containers, many desktops)
+	}
+	if err != nil {
+		op.Err = err
+		return nil, op
+	}
+	devs := make([]Device, 0, len(entries))
+	for _, e := range entries {
+		p := path.Join(dir, e.Name())
+		d := Device{Bus: "serio", Addr: e.Name()}
+		d.ClassName, _ = s.readString(path.Join(p, "description"))
+		if inputs, err := s.readDir(path.Join(p, "input")); err == nil && len(inputs) > 0 {
+			d.Product, _ = s.readString(path.Join(p, "input", inputs[0].Name(), "name"))
+		}
+		b := s.binding("serio", p, e.Name(), aliases)
+		b.ClassName = d.ClassName
+		d.Bindings = []Binding{b}
 		devs = append(devs, d)
 	}
 	return devs, op

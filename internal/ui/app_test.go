@@ -195,7 +195,7 @@ func TestStartupScreen(t *testing.T) {
 			assertContains(t, "screen", screen,
 				"[1]─Status", "[2]─Modules - Devices", "[3]─Boot config - All files", "[4]─Changes", "[0]─Details", "Command log",
 				"7.0.0-38-generic", "disabled (setup mode)", "OE (12288)",
-				"amdgpu", "1 of 28",
+				"amdgpu", "1 of 29",
 				"╭", "╯",
 				"Filter: /",
 			)
@@ -233,18 +233,18 @@ func TestNavigationAndFocus(t *testing.T) {
 	if err := a.press(t, 'j'); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "screen", a.screen(), "2 of 28")
+	assertContains(t, "screen", a.screen(), "2 of 29")
 	assertContains(t, "details", a.viewText(t, viewDetails), "amdxcp")
 
 	if err := a.press(t, 'G'); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "screen", a.screen(), "28 of 28")
+	assertContains(t, "screen", a.screen(), "29 of 29")
 	assertContains(t, "details", a.viewText(t, viewDetails), "videobuf2_common", "modinfo: exit status 1")
 	if err := a.press(t, 'g'); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "screen", a.screen(), "1 of 28")
+	assertContains(t, "screen", a.screen(), "1 of 29")
 
 	// Out-of-tree, unsigned, tainting module.
 	a.mods.selectKey("vboxdrv")
@@ -319,7 +319,7 @@ func TestFilter(t *testing.T) {
 	if err := a.press(t, gocui.KeyEsc); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "screen", a.screen(), "of 28")
+	assertContains(t, "screen", a.screen(), "of 29")
 	assertNotContains(t, "screen", a.screen(), "filter:")
 
 	// Esc in the prompt cancels.
@@ -331,7 +331,7 @@ func TestFilter(t *testing.T) {
 	if err := a.press(t, gocui.KeyEsc); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "screen", a.screen(), "1 of 28")
+	assertContains(t, "screen", a.screen(), "1 of 29")
 }
 
 func TestShowAllModules(t *testing.T) {
@@ -341,7 +341,7 @@ func TestShowAllModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 28 loaded + 3 available + 4 built-in.
-	assertContains(t, "screen", a.screen(), "all · 1 of 35")
+	assertContains(t, "screen", a.screen(), "all · 1 of 41")
 	assertContains(t, "bar", a.viewText(t, viewOptions), "Loaded only: A")
 	modules := a.viewText(t, viewModules)
 	assertContains(t, "modules", modules, "○ e1000e", "■ ext4", "built-in", "● amdgpu")
@@ -438,7 +438,7 @@ func TestRefreshKeepsSelection(t *testing.T) {
 	if err := a.press(t, 'R'); err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, "screen", a.screen(), "2 of 28")
+	assertContains(t, "screen", a.screen(), "2 of 29")
 	if n := strings.Count(a.logText(), "$ lsmod"); n != 2 {
 		t.Errorf("lsmod logged %d times, want 2", n)
 	}
@@ -508,4 +508,33 @@ func TestNoRootWarningForNormalUser(t *testing.T) {
 	if strings.Contains(a.logText(), "id -u") {
 		t.Error("the root check was logged for a normal user")
 	}
+}
+
+// The PS/2 touchpad is a serio device: listed with its input name, with
+// Details from sysfs, and enter opens psmouse.
+func TestSerioTouchpad(t *testing.T) {
+	a := newTestApp(t, fixtureRoot, 140, 45)
+	a.mustPress(t, ']')
+	assertContains(t, "devices", a.viewText(t, viewModules), "serio serio1", "SynPS/2 Synaptics", "psmouse", "serio serio0", "atkbd")
+
+	a.devs.selectKey("serioserio1")
+	a.syncModulesSelection()
+	a.renderDetails()
+	assertContains(t, "details", flat(stripSGR(a.viewText(t, viewDetails))),
+		"Address serio serio1", "Port i8042 AUX port", "Input SynPS/2 Synaptics TouchPad",
+		"Driver psmouse", "Modalias serio:ty01pr00id00ex00",
+		"$ grep -H . /sys/bus/serio/devices/serio1/description /sys/bus/serio/devices/serio1/input/*/name",
+		"$ readlink /sys/bus/serio/devices/serio1/driver",
+		`--grep '\b(?:serio1)\b'`)
+	assertNotContains(t, "details", a.viewText(t, viewDetails), "Vendor")
+
+	a.mustPress(t, gocui.KeyEnter)
+	if e, _ := a.mods.selected(); a.tab != tabModules || e.Name != "psmouse" {
+		t.Fatalf("tab=%d selected %q, want psmouse in the modules tab", a.tab, e.Name)
+	}
+	// Unloading it takes the touchpad and the TrackPoint: only y runs it.
+	a.mustPress(t, 'u')
+	assertContains(t, "confirm", flat(stripSGR(a.viewText(t, viewConfirm))),
+		"drives input device serio serio1 (SynPS/2 Synaptics TouchPad)",
+		"drives input device serio serio6 (TPPS/2 Elan TrackPoint)", "y: run anyway")
 }

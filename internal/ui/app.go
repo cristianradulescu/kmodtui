@@ -141,7 +141,10 @@ func New(src *kmod.Source) *App {
 }
 
 func matchDevice(d kmod.Device, q string) bool {
-	fields := []string{d.Addr, d.Vendor, d.Product, d.ClassName, d.VendorID + ":" + d.ProductID}
+	fields := []string{d.Addr, d.Vendor, d.Product, d.ClassName}
+	if d.VendorID != "" {
+		fields = append(fields, d.VendorID+":"+d.ProductID)
+	}
 	fields = append(fields, d.Drivers()...)
 	fields = append(fields, d.Candidates()...)
 	for _, f := range fields {
