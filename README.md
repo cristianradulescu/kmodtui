@@ -130,7 +130,7 @@ when active, the filter and the "all" mode.
 | `↓` `↑` | filter prompt | Move the selection while typing |
 | `Esc` | Modules, Boot config | Clear an active filter |
 | `A` | Modules tab | Toggle loaded / all modules |
-| `u` | Modules tab | Unload the selected module |
+| `u` | Modules tab | Unload the selected module (it stays selected, switching to "all", so `l` loads it again) |
 | `l` | Modules tab | Load the selected module (in "all" mode) |
 | `b` | Modules tab | Blacklist it, or remove its blacklist entry |
 | `a` | Modules tab | Load it at boot, or stop loading it at boot |
@@ -180,8 +180,12 @@ as modprobe does. The device filter matches address, names, IDs
 
 ## Making changes
 
-kmodtui itself never runs as root. Changes go through `kmodtui-helper`,
-which kmodtui starts with `pkexec` after you confirm:
+kmodtui itself does not need root: run it as your normal user. Changes go
+through `kmodtui-helper`, which kmodtui starts with `pkexec` after you
+confirm. Started as root, kmodtui says at startup that it does not need to
+be: changes still go through the helper, but polkit then approves each one
+without asking for a password, and everything kmodtui reads and runs has
+full privileges.
 
 - **Confirmation first.** Every change opens a dialog with the exact
   `pkexec kmodtui-helper …` command, the commands it amounts to, and a dry
@@ -190,8 +194,9 @@ which kmodtui starts with `pkexec` after you confirm:
   (directly or through a module that depends on it), or that provides a
   mounted filesystem, shows a warning, and then only `y` runs it.
 - **Password prompt.** polkit asks for your password for every change (a
-  desktop dialog, or a prompt in the terminal; kmodtui steps aside
-  meanwhile). The policy deliberately uses `auth_admin`, not
+  desktop dialog, or a prompt in the terminal). kmodtui steps aside
+  meanwhile, so the terminal briefly shows the command and its output;
+  both are also in the command log. The policy deliberately uses `auth_admin`, not
   `auth_admin_keep`: a kept authorization would let the kmodtui process run
   any helper subcommand for a few minutes without asking.
 - **What the helper can do** is fixed: `load`, `unload`, `set-param`,
