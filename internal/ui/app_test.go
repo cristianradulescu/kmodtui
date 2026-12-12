@@ -62,12 +62,16 @@ type fakeExecutor struct {
 	calls       [][]string
 	output      string
 	err         error
+	onRun       func(args []string) // simulates the helper's effect on the root
 }
 
 func (f *fakeExecutor) available() error { return f.unavailable }
 
 func (f *fakeExecutor) run(args []string) (string, error) {
 	f.calls = append(f.calls, args)
+	if f.onRun != nil {
+		f.onRun(args)
+	}
 	return f.output, f.err
 }
 

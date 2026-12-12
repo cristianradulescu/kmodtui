@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- After unloading a module from the loaded-only list, the list switches to
+  all modules and keeps the module selected, so it can be loaded again with
+  `l` (it used to vanish and the selection jumped to the top).
+
 ## [0.1.0] - 2026-10-31
 
 First release: a lazygit-style TUI for Linux kernel modules on Ubuntu LTS and

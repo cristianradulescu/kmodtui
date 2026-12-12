@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 
 	"github.com/jesseduffield/gocui"
@@ -156,7 +157,11 @@ func (a *App) run(act *action) error {
 			break
 		}
 	}
+	target, hadTarget := a.selectedModule()
 	a.reload()
+	if hadTarget {
+		a.keepModuleInView(target.Name)
+	}
 	a.renderAll()
 	if runErr != nil {
 		msg := red(act.title+" failed: ") + errText(runErr)
@@ -166,6 +171,24 @@ func (a *App) run(act *action) error {
 		return a.showMessage(msg)
 	}
 	return nil
+}
+
+// keepModuleInView keeps name selected after a reload. An unloaded module
+// drops out of the loaded-only list, which would leave the user unable to
+// find it to load it again, so the list switches to all modules.
+func (a *App) keepModuleInView(name string) {
+	if a.mods.selectKey(name) || a.showAll {
+		return
+	}
+	all := kmod.Entries(a.loaded, a.idx, true)
+	if !slices.ContainsFunc(all, func(e kmod.Entry) bool { return e.Name == name }) {
+		return
+	}
+	a.showAll = true
+	a.mods.set(all)
+	if a.mods.selectKey(name) {
+		a.appendLog(dim("Showing all modules so " + name + " stays in the list (A: loaded only)"))
+	}
 }
 
 // Facts about modules used by the actions.

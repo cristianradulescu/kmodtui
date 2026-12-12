@@ -2,6 +2,8 @@ package ui
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -342,4 +344,48 @@ func TestRemoveOptionsIsOneCall(t *testing.T) {
 	if got := act.runs(); len(got) != 1 || strings.Join(got[0], " ") != "set-param snd_hda_intel --clear-boot-all" {
 		t.Errorf("runs = %q", got)
 	}
+}
+
+// After an unload the module is no longer in the loaded-only list. The list
+// switches to all modules and keeps it selected, so it can be loaded again.
+func TestUnloadedModuleStaysSelected(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(fixtureRoot)); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp(t, root, 140, 45)
+	a.fake().onRun = func(args []string) {
+		if args[0] != "unload" {
+			return
+		}
+		file := filepath.Join(root, "proc/modules")
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kept []string
+		for _, l := range strings.SplitAfter(string(b), "\n") {
+			if !strings.HasPrefix(l, args[1]+" ") {
+				kept = append(kept, l)
+			}
+		}
+		if err := os.WriteFile(file, []byte(strings.Join(kept, "")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.selectModule(t, "bridge")
+	if a.showAll {
+		t.Fatal("bridge is loaded; the list should start as loaded only")
+	}
+	a.mustPress(t, 'u', gocui.KeyEnter)
+	assertCalls(t, a, "unload bridge")
+	e, ok := a.mods.selected()
+	if !ok || e.Name != "bridge" || e.State != kmod.Available {
+		t.Fatalf("selected = %+v, want bridge, not loaded", e)
+	}
+	if !a.showAll {
+		t.Error("the list should show all modules after the unload")
+	}
+	assertContains(t, "bar", a.viewText(t, viewOptions), "Load: l", "Loaded only: A")
+	assertContains(t, "log", a.logText(), "Showing all modules so bridge stays in the list")
 }
