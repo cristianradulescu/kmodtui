@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // FwupdDevice is one device fwupd knows, from `fwupdmgr get-devices --json`.
@@ -85,17 +87,17 @@ func ParseFwupdDevices(b []byte) ([]FwupdDevice, error) {
 	devs := make([]FwupdDevice, 0, len(doc.Devices))
 	for _, d := range doc.Devices {
 		fd := FwupdDevice{
-			ID:          Clean(d.DeviceID),
-			Name:        Clean(d.Name),
-			Vendor:      Clean(d.Vendor),
-			Version:     Clean(d.Version),
+			ID:          termsafe.String(d.DeviceID),
+			Name:        termsafe.String(d.Name),
+			Vendor:      termsafe.String(d.Vendor),
+			Version:     termsafe.String(d.Version),
 			InstanceIDs: cleanAll(d.InstanceIDs),
 			Flags:       cleanAll(d.Flags),
 			Problems:    cleanAll(d.Problems),
 		}
 		for _, r := range d.Releases {
 			if slices.Contains(r.Flags, "is-upgrade") {
-				fd.Upgrades = append(fd.Upgrades, Clean(r.Version))
+				fd.Upgrades = append(fd.Upgrades, termsafe.String(r.Version))
 			}
 		}
 		devs = append(devs, fd)
@@ -106,7 +108,7 @@ func ParseFwupdDevices(b []byte) ([]FwupdDevice, error) {
 func cleanAll(ss []string) []string {
 	out := make([]string, 0, len(ss))
 	for _, s := range ss {
-		out = append(out, Clean(s))
+		out = append(out, termsafe.String(s))
 	}
 	return out
 }

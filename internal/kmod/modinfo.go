@@ -2,6 +2,8 @@ package kmod
 
 import (
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // Field is one "key: value" pair from modinfo output, in output order.
@@ -46,7 +48,7 @@ func ParseModinfo(out string) ModInfo {
 		}
 		if line[0] == '\t' || line[0] == ' ' {
 			if n := len(mi.Fields); n > 0 {
-				mi.Fields[n-1].Value += "\n" + Clean(strings.TrimSpace(line))
+				mi.Fields[n-1].Value += "\n" + termsafe.String(strings.TrimSpace(line))
 			}
 			continue
 		}
@@ -54,7 +56,7 @@ func ParseModinfo(out string) ModInfo {
 		if !ok {
 			continue
 		}
-		f := Field{Key: Clean(key), Value: Clean(strings.TrimSpace(val))}
+		f := Field{Key: termsafe.String(key), Value: termsafe.String(strings.TrimSpace(val))}
 		mi.Fields = append(mi.Fields, f)
 		if key == "parm" {
 			mi.Params = append(mi.Params, parseParm(f.Value))

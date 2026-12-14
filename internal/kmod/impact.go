@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // DryRun asks modprobe what loading (or, with unload, removing) module
@@ -26,7 +28,7 @@ func (s *Source) DryRun(module string, unload bool) (string, Op) {
 	}
 	out, err := s.Runner.Run("modprobe", append(args, module)...)
 	op.Err = err
-	return CleanLines(strings.TrimSpace(string(out))), op
+	return termsafe.Lines(strings.TrimSpace(string(out))), op
 }
 
 // Mounts maps each mounted filesystem type to its mount points, from
@@ -44,8 +46,8 @@ func (s *Source) Mounts() (map[string][]string, Op) {
 		f := strings.Fields(sc.Text())
 		if len(f) >= 3 {
 			// Mount points escape spaces as \040.
-			target := strings.ReplaceAll(Clean(f[1]), `\040`, " ")
-			mounts[Clean(f[2])] = append(mounts[Clean(f[2])], target)
+			target := strings.ReplaceAll(termsafe.String(f[1]), `\040`, " ")
+			mounts[termsafe.String(f[2])] = append(mounts[termsafe.String(f[2])], target)
 		}
 	}
 	op.Err = sc.Err()

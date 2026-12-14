@@ -8,6 +8,8 @@ import (
 	"io"
 	"io/fs"
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // The only configuration files kmodtui manages. It never edits others.
@@ -79,7 +81,7 @@ func ParseModprobeConf(r io.Reader, file string) ([]BootEntry, error) {
 			continue
 		}
 		line, pending = pending+line, ""
-		f := strings.Fields(Clean(strings.ReplaceAll(line, "\t", " ")))
+		f := strings.Fields(termsafe.String(strings.ReplaceAll(line, "\t", " ")))
 		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
 			continue
 		}
@@ -114,7 +116,7 @@ func ParseModulesLoad(r io.Reader, file string) ([]BootEntry, error) {
 	var entries []BootEntry
 	sc := bufio.NewScanner(r)
 	for n := 1; sc.Scan(); n++ {
-		line := Clean(strings.TrimSpace(sc.Text()))
+		line := termsafe.String(strings.TrimSpace(sc.Text()))
 		if line == "" || line[0] == '#' || line[0] == ';' {
 			continue
 		}

@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"io"
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // IDDB holds vendor, device and class names from pci.ids / usb.ids.
@@ -75,7 +77,7 @@ func ParseIDs(r io.Reader) (*IDDB, error) {
 // splitID splits "1002  Advanced Micro Devices" at the two-space separator.
 func splitID(s string) (id, name string, ok bool) {
 	id, name, ok = strings.Cut(s, "  ")
-	return strings.TrimSpace(id), Clean(strings.TrimSpace(name)), ok
+	return strings.TrimSpace(id), termsafe.String(strings.TrimSpace(name)), ok
 }
 
 func isHex(s string) bool {

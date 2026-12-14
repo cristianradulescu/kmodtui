@@ -7,33 +7,8 @@ import (
 	"testing"
 )
 
-func TestClean(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"Integrated Camera", "Integrated Camera"},
-		{"Advanced Micro Devices, Inc. [AMD/ATI]", "Advanced Micro Devices, Inc. [AMD/ATI]"},
-		{"Café ✓", "Café ✓"},
-		{"Evil\x1b[2JCam", "Evil�[2JCam"},
-		{"two\nlines", "two�lines"},
-		{"tab\there", "tab�here"},
-		{"del\x7f", "del�"},
-		{"c1\u009b31m", "c1�31m"},
-		{"bad\xffutf8", "bad�utf8"},
-		{"", ""},
-	}
-	for _, tt := range tests {
-		if got := Clean(tt.in); got != tt.want {
-			t.Errorf("Clean(%q) = %q, want %q", tt.in, got, tt.want)
-		}
-	}
-}
-
-func TestCleanLines(t *testing.T) {
-	got := CleanLines("rmmod bridge\r\nrmmod \x1b[31mstp\nrmmod llc")
-	assertEqual(t, "lines", got, "rmmod bridge\nrmmod \uFFFD[31mstp\nrmmod llc")
-}
-
 // A USB device chooses its own descriptor strings; the kernel passes them
-// through to sysfs. They must come out free of control characters.
+// through to sysfs. They must come out free of control characters, made visible as escapes.
 func TestHostileUSBStrings(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, content string) {
@@ -66,13 +41,13 @@ func TestHostileUSBStrings(t *testing.T) {
 			t.Errorf("%s still has control characters: %q", name, s)
 		}
 	}
-	assertEqual(t, "product", d.Product, "Evil�[2J�Fake row")
+	assertEqual(t, "product", d.Product, `Evil\x1b[2J\x0aFake row`)
 }
 
 func TestModinfoControlCharacters(t *testing.T) {
 	mi := ParseModinfo("description:    Driver\x1b[8m hidden\nauthor:         A\x07B\nsignature:      AA:BB:\n\t\tCC:\x1bDD\n")
-	assertEqual(t, "description", mi.Get("description"), "Driver�[8m hidden")
-	assertEqual(t, "author", mi.Get("author"), "A�B")
+	assertEqual(t, "description", mi.Get("description"), `Driver\x1b[8m hidden`)
+	assertEqual(t, "author", mi.Get("author"), `A\x07B`)
 	// The tab that marks a continuation line is still recognised.
-	assertEqual(t, "signature", mi.Get("signature"), "AA:BB:\nCC:�DD")
+	assertEqual(t, "signature", mi.Get("signature"), "AA:BB:\nCC:\\x1bDD")
 }

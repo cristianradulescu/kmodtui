@@ -1,39 +1,19 @@
 package ui
 
 import (
-	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jesseduffield/gocui"
 
+	"github.com/cristianradulescu/gocuikit"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
-// binding is the single source of truth for a key: it is registered with
-// gocui, shown in the bottom bar, and listed in the keybindings popup.
-type binding struct {
-	views   []string // nil means global
-	keys    []any    // gocui.Key or rune
-	label   string   // how the key is displayed, e.g. "j/↓"
-	desc    string
-	bar     bool          // show in the bottom bar when one of views is focused
-	hint    func() string // bar text override, e.g. a toggle's current action
-	when    func() bool   // binding only applies when this returns true
-	popups  bool          // global binding that also works while a popup is open
-	handler func() error
-}
-
-func (b *binding) active() bool { return b.when == nil || b.when() }
-
-func (b *binding) barText() string {
-	if b.hint != nil {
-		return b.hint()
-	}
-	return b.desc + ": " + b.label
-}
-
-func (a *App) defineBindings() []*binding {
+// defineBindings is the single source of truth for keys: the keymap
+// registers them with gocui, shows their hints in the bottom bar and lists
+// them in the keybindings popup.
+func (a *App) defineBindings() []gocuikit.Binding {
 	nav := []string{viewModules, viewBoot, viewStatus, viewChanges, viewDetails, viewLog, viewHelp, viewConfirm, viewParams, viewMessage}
 	onModulesTab := func() bool { return a.tab == tabModules }
 	onDevicesTab := func() bool { return a.tab == tabDevices }
@@ -51,100 +31,98 @@ func (a *App) defineBindings() []*binding {
 	act := func() *action { return a.act }
 	canRun := func() bool { return a.act != nil && a.exec.available() == nil && a.act.ready() }
 
-	// Globals come first: when a view binding declines a key, gocui only
-	// falls back to global bindings registered before it.
-	bs := []*binding{
-		{keys: []any{'1'}, label: "1", desc: "Focus Status", handler: a.focusHandler(viewStatus)},
-		{keys: []any{'2'}, label: "2", desc: "Focus Modules / Devices", handler: a.focusHandler(viewModules)},
-		{keys: []any{'3'}, label: "3", desc: "Focus Boot config", handler: a.focusHandler(viewBoot)},
-		{keys: []any{'4'}, label: "4", desc: "Focus Changes", handler: a.focusHandler(viewChanges)},
-		{keys: []any{'0'}, label: "0", desc: "Focus Details", handler: a.focusHandler(viewDetails)},
-		{keys: []any{gocui.KeyTab}, label: "tab", desc: "Next panel", handler: func() error { return a.cycleFocus(1) }},
-		{keys: []any{gocui.KeyBacktab}, label: "shift+tab", desc: "Previous panel", handler: func() error { return a.cycleFocus(-1) }},
-		{keys: []any{'R'}, label: "R", desc: "Refresh", bar: true, handler: a.refresh},
-		{keys: []any{'?'}, label: "?", desc: "Keybindings", bar: true, handler: a.openHelp},
-		{keys: []any{'q'}, label: "q", desc: "Quit", bar: true, handler: quit},
-		{keys: []any{gocui.KeyCtrlC}, label: "ctrl+c", desc: "Quit", popups: true, handler: quit},
+	bs := []gocuikit.Binding{
+		{Keys: []any{'1'}, Label: "1", Description: "Focus Status", Handler: a.focusHandler(viewStatus)},
+		{Keys: []any{'2'}, Label: "2", Description: "Focus Modules / Devices", Handler: a.focusHandler(viewModules)},
+		{Keys: []any{'3'}, Label: "3", Description: "Focus Boot config", Handler: a.focusHandler(viewBoot)},
+		{Keys: []any{'4'}, Label: "4", Description: "Focus Changes", Handler: a.focusHandler(viewChanges)},
+		{Keys: []any{'0'}, Label: "0", Description: "Focus Details", Handler: a.focusHandler(viewDetails)},
+		{Keys: []any{gocui.KeyTab}, Label: "tab", Description: "Next panel", Handler: func() error { return a.cycleFocus(1) }},
+		{Keys: []any{gocui.KeyBacktab}, Label: "shift+tab", Description: "Previous panel", Handler: func() error { return a.cycleFocus(-1) }},
+		{Keys: []any{'R'}, Label: "R", Description: "Refresh", Hint: "Refresh: R", Handler: a.refresh},
+		{Keys: []any{'?'}, Label: "?", Description: "Keybindings", Hint: "Keybindings: ?", Handler: a.openHelp},
+		{Keys: []any{'q'}, Label: "q", Description: "Quit", Hint: "Quit: q", Handler: quit},
+		{Keys: []any{gocui.KeyCtrlC}, Label: "ctrl+c", Description: "Quit", InPopup: true, Handler: quit},
 
-		{views: nav, keys: []any{'j', gocui.KeyArrowDown}, label: "j/↓", desc: "Down", handler: func() error { return a.move(1) }},
-		{views: nav, keys: []any{'k', gocui.KeyArrowUp}, label: "k/↑", desc: "Up", handler: func() error { return a.move(-1) }},
-		{views: nav, keys: []any{gocui.KeyPgdn}, label: "pgdn", desc: "Page down", handler: func() error { return a.move(a.pageSize()) }},
-		{views: nav, keys: []any{gocui.KeyPgup}, label: "pgup", desc: "Page up", handler: func() error { return a.move(-a.pageSize()) }},
-		{views: nav, keys: []any{'g', gocui.KeyHome}, label: "g/home", desc: "Top", handler: func() error { return a.move(-bigMove) }},
-		{views: nav, keys: []any{'G', gocui.KeyEnd}, label: "G/end", desc: "Bottom", handler: func() error { return a.move(bigMove) }},
+		{Views: nav, Keys: []any{'j', gocui.KeyArrowDown}, Label: "j/↓", Description: "Down", Handler: func() error { return a.move(1) }},
+		{Views: nav, Keys: []any{'k', gocui.KeyArrowUp}, Label: "k/↑", Description: "Up", Handler: func() error { return a.move(-1) }},
+		{Views: nav, Keys: []any{gocui.KeyPgdn}, Label: "pgdn", Description: "Page down", Handler: func() error { return a.move(a.pageSize()) }},
+		{Views: nav, Keys: []any{gocui.KeyPgup}, Label: "pgup", Description: "Page up", Handler: func() error { return a.move(-a.pageSize()) }},
+		{Views: nav, Keys: []any{'g', gocui.KeyHome}, Label: "g/home", Description: "Top", Handler: func() error { return a.move(-bigMove) }},
+		{Views: nav, Keys: []any{'G', gocui.KeyEnd}, Label: "G/end", Description: "Bottom", Handler: func() error { return a.move(bigMove) }},
 
-		{views: []string{viewModules}, keys: []any{gocui.KeyEnter}, label: "enter", desc: "Go to the device's module", bar: true,
-			hint: func() string { return "Go to module: enter" }, when: onDevicesTab, handler: a.gotoDeviceModule},
-		{views: []string{viewModules, viewBoot}, keys: []any{'/'}, label: "/", desc: "Filter the list", bar: true,
-			hint: func() string { return "Filter: /" }, handler: a.openFilter},
-		{views: []string{viewModules, viewBoot}, keys: []any{gocui.KeyEsc}, label: "esc", desc: "Clear the filter", bar: true,
-			hint: func() string { return "Clear filter: esc" },
-			when: func() bool { return a.filters[a.listKey(a.currentView())] != "" }, handler: a.clearFilter},
-		{views: []string{viewModules}, keys: []any{'A'}, label: "A", desc: "Toggle loaded / all modules", bar: true,
-			hint: func() string {
+		{Views: []string{viewModules}, Keys: []any{gocui.KeyEnter}, Label: "enter", Description: "Go to the device's module",
+			Hint: "Go to module: enter", When: onDevicesTab, Handler: a.gotoDeviceModule},
+		{Views: []string{viewModules, viewBoot}, Keys: []any{'/'}, Label: "/", Description: "Filter the list",
+			Hint: "Filter: /", Handler: a.openFilter},
+		{Views: []string{viewModules, viewBoot}, Keys: []any{gocui.KeyEsc}, Label: "esc", Description: "Clear the filter",
+			Hint: "Clear filter: esc",
+			When: func() bool { return a.filters[a.listKey(a.currentView())] != "" }, Handler: a.clearFilter},
+		{Views: []string{viewModules}, Keys: []any{'A'}, Label: "A", Description: "Toggle loaded / all modules",
+			HintFunc: func() string {
 				if a.showAll {
 					return "Loaded only: A"
 				}
 				return "All modules: A"
-			}, when: onModulesTab, handler: a.toggleAll},
-		{views: []string{viewModules, viewBoot}, keys: []any{'['}, label: "[", desc: "Previous tab", handler: func() error { return a.switchTab(-1) }},
-		{views: []string{viewModules, viewBoot}, keys: []any{']'}, label: "]", desc: "Next tab", bar: true,
-			hint: func() string { return "Tabs: [ ]" }, handler: func() error { return a.switchTab(1) }},
+			}, When: onModulesTab, Handler: a.toggleAll},
+		{Views: []string{viewModules, viewBoot}, Keys: []any{'['}, Label: "[", Description: "Previous tab", Handler: func() error { return a.switchTab(-1) }},
+		{Views: []string{viewModules, viewBoot}, Keys: []any{']'}, Label: "]", Description: "Next tab",
+			Hint: "Tabs: [ ]", Handler: func() error { return a.switchTab(1) }},
 
 		// Writes: each opens the confirmation dialog first.
-		{views: []string{viewModules}, keys: []any{'u'}, label: "u", desc: "Unload the module", bar: true,
-			hint: func() string { return "Unload: u" }, when: loadedModule, handler: a.unloadSelected},
-		{views: []string{viewModules}, keys: []any{'l'}, label: "l", desc: "Load the module", bar: true,
-			hint: func() string { return "Load: l" }, when: availableModule, handler: a.loadSelected},
-		{views: []string{viewModules}, keys: []any{'b'}, label: "b", desc: "Blacklist / remove the blacklist entry", bar: true,
-			hint: toggleHint(kmod.BootBlacklist, "Blacklist: b", "Unblacklist: b"), when: knownModule, handler: a.toggleBlacklist},
-		{views: []string{viewModules}, keys: []any{'p'}, label: "p", desc: "Parameters", bar: true,
-			hint: func() string { return "Params: p" }, when: knownModule, handler: a.openParams},
-		{views: []string{viewModules}, keys: []any{'a'}, label: "a", desc: "Load at boot / stop loading at boot", bar: true,
-			hint: toggleHint(kmod.BootLoad, "Boot load: a", "No boot load: a"), when: knownModule, handler: a.toggleBootLoad},
+		{Views: []string{viewModules}, Keys: []any{'u'}, Label: "u", Description: "Unload the module",
+			Hint: "Unload: u", When: loadedModule, Handler: a.unloadSelected},
+		{Views: []string{viewModules}, Keys: []any{'l'}, Label: "l", Description: "Load the module",
+			Hint: "Load: l", When: availableModule, Handler: a.loadSelected},
+		{Views: []string{viewModules}, Keys: []any{'b'}, Label: "b", Description: "Blacklist / remove the blacklist entry",
+			HintFunc: toggleHint(kmod.BootBlacklist, "Blacklist: b", "Unblacklist: b"), When: knownModule, Handler: a.toggleBlacklist},
+		{Views: []string{viewModules}, Keys: []any{'p'}, Label: "p", Description: "Parameters",
+			Hint: "Params: p", When: knownModule, Handler: a.openParams},
+		{Views: []string{viewModules}, Keys: []any{'a'}, Label: "a", Description: "Load at boot / stop loading at boot",
+			HintFunc: toggleHint(kmod.BootLoad, "Boot load: a", "No boot load: a"), When: knownModule, Handler: a.toggleBootLoad},
 
-		{views: []string{viewBoot}, keys: []any{'d'}, label: "d", desc: "Remove the selected entry (kmodtui's files only)", bar: true,
-			hint: func() string { return "Remove: d" },
-			when: func() bool { e, ok := a.bootPanelList().selected(); return ok && a.ownedByKmodtui(e) }, handler: a.removeSelectedBootEntry},
-		{views: []string{viewChanges}, keys: []any{gocui.KeyEnter}, label: "enter", desc: "Fix the selected item", bar: true,
-			hint: func() string { return "Fix: enter" },
-			when: func() bool { c, ok := a.changes.selected(); return ok && c.fix != nil }, handler: a.fixSelectedChange},
+		{Views: []string{viewBoot}, Keys: []any{'d'}, Label: "d", Description: "Remove the selected entry (kmodtui's files only)",
+			Hint: "Remove: d",
+			When: func() bool { e, ok := a.bootPanelList().Selected(); return ok && a.ownedByKmodtui(e) }, Handler: a.removeSelectedBootEntry},
+		{Views: []string{viewChanges}, Keys: []any{gocui.KeyEnter}, Label: "enter", Description: "Fix the selected item",
+			Hint: "Fix: enter",
+			When: func() bool { c, ok := a.changes.Selected(); return ok && c.fix != nil }, Handler: a.fixSelectedChange},
 
-		{views: []string{viewConfirm}, keys: []any{gocui.KeyEnter}, label: "enter", desc: "Run (when there is no warning)", bar: true,
-			hint: func() string { return "Run: enter" },
-			when: func() bool { return canRun() && len(act().warnings) == 0 }, handler: func() error { return a.runConfirmed(false) }},
-		{views: []string{viewConfirm}, keys: []any{'y'}, label: "y", desc: "Run, also despite warnings", bar: true,
-			hint: func() string { return "Run anyway: y" },
-			when: func() bool { return canRun() && len(act().warnings) > 0 }, handler: func() error { return a.runConfirmed(true) }},
-		{views: []string{viewConfirm}, keys: []any{'1'}, label: "1", desc: "Toggle: apply now", bar: true,
-			hint: func() string { return "Now: 1" },
-			when: func() bool { return act() != nil && act().param != nil && act().param.canNow }, handler: func() error { return a.toggleParamMode(false) }},
-		{views: []string{viewConfirm}, keys: []any{'2'}, label: "2", desc: "Toggle: apply at next load", bar: true,
-			hint: func() string { return "At next load: 2" },
-			when: func() bool { return act() != nil && act().param != nil }, handler: func() error { return a.toggleParamMode(true) }},
-		{views: []string{viewConfirm}, keys: []any{gocui.KeyEsc, 'n'}, label: "esc/n", desc: "Cancel", bar: true,
-			hint: func() string { return "Cancel: esc" }, handler: a.cancelConfirm},
+		{Views: []string{viewConfirm}, Keys: []any{gocui.KeyEnter}, Label: "enter", Description: "Run (when there is no warning)",
+			Hint: "Run: enter",
+			When: func() bool { return canRun() && len(act().warnings) == 0 }, Handler: func() error { return a.runConfirmed(false) }},
+		{Views: []string{viewConfirm}, Keys: []any{'y'}, Label: "y", Description: "Run, also despite warnings",
+			Hint: "Run anyway: y",
+			When: func() bool { return canRun() && len(act().warnings) > 0 }, Handler: func() error { return a.runConfirmed(true) }},
+		{Views: []string{viewConfirm}, Keys: []any{'1'}, Label: "1", Description: "Toggle: apply now",
+			Hint: "Now: 1",
+			When: func() bool { return act() != nil && act().param != nil && act().param.canNow }, Handler: func() error { return a.toggleParamMode(false) }},
+		{Views: []string{viewConfirm}, Keys: []any{'2'}, Label: "2", Description: "Toggle: apply at next load",
+			Hint: "At next load: 2",
+			When: func() bool { return act() != nil && act().param != nil }, Handler: func() error { return a.toggleParamMode(true) }},
+		{Views: []string{viewConfirm}, Keys: []any{gocui.KeyEsc, 'n'}, Label: "esc/n", Description: "Cancel",
+			Hint: "Cancel: esc", Handler: a.cancelConfirm},
 
-		{views: []string{viewParams}, keys: []any{gocui.KeyEnter}, label: "enter", desc: "Change the selected parameter", bar: true,
-			hint: func() string { return "Change: enter" }, handler: a.editParam},
-		{views: []string{viewParams}, keys: []any{'x'}, label: "x", desc: "Remove its at-next-load value", bar: true,
-			hint: func() string { return "Remove at-next-load value: x" },
-			when: func() bool { r, ok := a.params.selected(); return ok && r.boot != "" }, handler: a.clearParamBoot},
-		{views: []string{viewParams}, keys: []any{gocui.KeyEsc, 'q'}, label: "esc", desc: "Close", bar: true, handler: a.closePopup},
+		{Views: []string{viewParams}, Keys: []any{gocui.KeyEnter}, Label: "enter", Description: "Change the selected parameter",
+			Hint: "Change: enter", Handler: a.editParam},
+		{Views: []string{viewParams}, Keys: []any{'x'}, Label: "x", Description: "Remove its at-next-load value",
+			Hint: "Remove at-next-load value: x",
+			When: func() bool { r, ok := a.params.Selected(); return ok && r.boot != "" }, Handler: a.clearParamBoot},
+		{Views: []string{viewParams}, Keys: []any{gocui.KeyEsc, 'q'}, Label: "esc", Description: "Close", Hint: "Close: esc", Handler: a.closePopup},
 
-		{views: []string{viewValue}, keys: []any{gocui.KeyEnter}, label: "enter", desc: "Use this value", bar: true,
-			hint: func() string { return "Set: enter" }, handler: a.submitValue},
-		{views: []string{viewValue}, keys: []any{gocui.KeyEsc}, label: "esc", desc: "Cancel", bar: true,
-			hint: func() string { return "Cancel: esc" }, handler: a.closePopup},
+		{Views: []string{viewValue}, Keys: []any{gocui.KeyEnter}, Label: "enter", Description: "Use this value",
+			Hint: "Set: enter", Handler: a.submitValue},
+		{Views: []string{viewValue}, Keys: []any{gocui.KeyEsc}, Label: "esc", Description: "Cancel",
+			Hint: "Cancel: esc", Handler: a.closePopup},
 
-		{views: []string{viewMessage}, keys: []any{gocui.KeyEsc, gocui.KeyEnter, 'q'}, label: "esc", desc: "Close", bar: true, handler: a.closePopup},
+		{Views: []string{viewMessage}, Keys: []any{gocui.KeyEsc, gocui.KeyEnter, 'q'}, Label: "esc", Description: "Close", Hint: "Close: esc", Handler: a.closePopup},
 
-		{views: []string{viewFilter}, keys: []any{gocui.KeyEnter, gocui.KeyTab}, label: "enter", desc: "Keep filter", handler: a.closeFilter},
-		{views: []string{viewFilter}, keys: []any{gocui.KeyEsc}, label: "esc", desc: "Clear filter", handler: a.cancelFilter},
-		{views: []string{viewFilter}, keys: []any{gocui.KeyArrowDown}, label: "↓", desc: "Down (while filtering)", handler: func() error { return a.moveList(1) }},
-		{views: []string{viewFilter}, keys: []any{gocui.KeyArrowUp}, label: "↑", desc: "Up (while filtering)", handler: func() error { return a.moveList(-1) }},
+		{Views: []string{viewFilter}, Keys: []any{gocui.KeyEnter, gocui.KeyTab}, Label: "enter", Description: "Keep filter", Handler: a.closeFilter},
+		{Views: []string{viewFilter}, Keys: []any{gocui.KeyEsc}, Label: "esc", Description: "Clear filter", Handler: a.cancelFilter},
+		{Views: []string{viewFilter}, Keys: []any{gocui.KeyArrowDown}, Label: "↓", Description: "Down (while filtering)", Handler: func() error { return a.moveList(1) }},
+		{Views: []string{viewFilter}, Keys: []any{gocui.KeyArrowUp}, Label: "↑", Description: "Up (while filtering)", Handler: func() error { return a.moveList(-1) }},
 
-		{views: []string{viewHelp}, keys: []any{gocui.KeyEsc, 'q', '?'}, label: "esc", desc: "Close", bar: true, handler: a.closeHelp},
+		{Views: []string{viewHelp}, Keys: []any{gocui.KeyEsc, 'q', '?'}, Label: "esc", Description: "Close", Hint: "Close: esc", Handler: a.closeHelp},
 	}
 	return bs
 }
@@ -153,75 +131,47 @@ const bigMove = 1 << 30
 
 func quit() error { return gocui.ErrQuit }
 
+// registerBindings fills the keymap and installs it. Keymap.Apply also
+// wraps the Gui's ErrorHandler: a view binding whose When is false declines
+// the key so a global binding can take it, and when none does, the key
+// does nothing instead of ending MainLoop.
 func (a *App) registerBindings() error {
-	a.bindings = a.defineBindings()
-	for _, b := range a.bindings {
-		views := b.views
-		if views == nil {
-			views = []string{""}
-		}
-		for _, view := range views {
-			for _, key := range b.keys {
-				if err := a.g.SetKeybinding(view, key, gocui.ModNone, a.wrap(b)); err != nil {
-					return fmt.Errorf("binding %s on %q: %w", b.label, view, err)
-				}
-			}
-		}
+	a.keys = &gocuikit.Keymap{Modal: a.popups.Active}
+	bs := a.defineBindings()
+	for i := range bs {
+		bs[i].Section = helpGroup(bs[i].Views)
 	}
-	return nil
+	a.keys.Add(bs...)
+	return a.keys.Apply(a.g)
 }
 
-func (a *App) wrap(b *binding) func(*gocui.Gui, *gocui.View) error {
-	return func(*gocui.Gui, *gocui.View) error {
-		if b.views == nil && a.topPopup() != "" && !b.popups {
-			return nil
-		}
-		if !b.active() {
-			return gocui.ErrKeybindingNotHandled
-		}
-		return b.handler()
-	}
-}
-
-// hints renders the bottom bar: the focused view's bindings, then globals.
+// hints renders the bottom bar: the focused view's bindings, then globals
+// (hidden while a popup is open).
 func (a *App) hints() string {
-	cur := a.currentView()
-	var parts []string
-	for _, global := range []bool{false, true} {
-		for _, b := range a.bindings {
-			if !b.bar || !b.active() || (b.views == nil) != global {
-				continue
-			}
-			if !global && !slices.Contains(b.views, cur) {
-				continue
-			}
-			if global && a.topPopup() != "" {
-				continue
-			}
-			parts = append(parts, b.barText())
-		}
-	}
-	return strings.Join(parts, dim(" | "))
+	return strings.Join(a.keys.Hints(a.currentView()), dim(" | "))
 }
 
-// helpGroup is the keybindings-popup section a binding is listed under.
-func helpGroup(b *binding) string {
+// helpGroups are the keybindings-popup sections, in order.
+var helpGroups = []string{"Global", "Lists, details and log", "Modules / Devices panel", "Boot config panel", "Changes panel", "Parameters", "Confirmation dialog", "Filter prompt"}
+
+// helpGroup is the keybindings-popup section of a binding on views.
+func helpGroup(views []string) string {
 	switch {
-	case b.views == nil:
+	case len(views) == 0:
 		return "Global"
-	case len(b.views) > 1:
+	case len(views) > 1:
 		return "Lists, details and log"
-	case b.views[0] == viewModules:
+	case views[0] == viewModules:
 		return "Modules / Devices panel"
-	case b.views[0] == viewBoot:
+	case views[0] == viewBoot:
 		return "Boot config panel"
-	case b.views[0] == viewChanges:
+	case views[0] == viewChanges:
 		return "Changes panel"
-	case b.views[0] == viewFilter:
+	case views[0] == viewFilter:
 		return "Filter prompt"
-	case b.views[0] == viewConfirm:
+	case views[0] == viewConfirm:
 		return "Confirmation dialog"
-	case b.views[0] == viewParams || b.views[0] == viewValue:
+	case views[0] == viewParams || views[0] == viewValue:
 		return "Parameters"
 	}
 	return "" // the help and message popups' own keys
@@ -229,16 +179,18 @@ func helpGroup(b *binding) string {
 
 // helpText lists every binding, grouped by where it applies.
 func (a *App) helpText() string {
+	bySection := map[string][]gocuikit.Binding{}
+	for _, s := range a.keys.Sections(append([]string{""}, allViews...)...) {
+		bySection[s.Name] = s.Bindings
+	}
 	var sb strings.Builder
-	for i, group := range []string{"Global", "Lists, details and log", "Modules / Devices panel", "Boot config panel", "Changes panel", "Parameters", "Confirmation dialog", "Filter prompt"} {
+	for i, group := range helpGroups {
 		if i > 0 {
 			sb.WriteString("\n")
 		}
 		sb.WriteString(bold(group) + "\n")
-		for _, b := range a.bindings {
-			if helpGroup(b) == group {
-				sb.WriteString("  " + cyan(fit(b.label, 10)) + " " + b.desc + "\n")
-			}
+		for _, b := range bySection[group] {
+			sb.WriteString("  " + cyan(gocuikit.Fit(b.Label, 10)) + " " + b.Description + "\n")
 		}
 	}
 	sb.WriteString("\n" + dim("Every change is confirmed first and runs through pkexec "+HelperPath+"."))

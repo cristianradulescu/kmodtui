@@ -13,6 +13,9 @@ import (
 
 	"github.com/jesseduffield/gocui"
 
+	"github.com/cristianradulescu/gocuikit"
+	"github.com/cristianradulescu/gocuikit/termsafe"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
@@ -146,7 +149,7 @@ func (a *App) run(act *action) error {
 	for _, args := range act.runs() {
 		out, err := a.exec.run(args)
 		a.logOps(kmod.Op{Desc: act.title, Cmd: "pkexec " + HelperPath + " " + strings.Join(args, " "), Err: err})
-		for _, l := range strings.Split(strings.TrimSpace(kmod.CleanLines(out)), "\n") {
+		for _, l := range strings.Split(strings.TrimSpace(termsafe.Lines(out)), "\n") {
 			if l != "" {
 				a.appendLog("  " + dim(l))
 				output = append(output, l)
@@ -177,7 +180,7 @@ func (a *App) run(act *action) error {
 // drops out of the loaded-only list, which would leave the user unable to
 // find it to load it again, so the list switches to all modules.
 func (a *App) keepModuleInView(name string) {
-	if a.mods.selectKey(name) || a.showAll {
+	if a.mods.SelectKey(name) || a.showAll {
 		return
 	}
 	all := kmod.Entries(a.loaded, a.idx, true)
@@ -185,8 +188,8 @@ func (a *App) keepModuleInView(name string) {
 		return
 	}
 	a.showAll = true
-	a.mods.set(all)
-	if a.mods.selectKey(name) {
+	a.mods.Set(all)
+	if a.mods.SelectKey(name) {
 		a.appendLog(dim("Showing all modules so " + name + " stays in the list (A: loaded only)"))
 	}
 }
@@ -197,7 +200,7 @@ func (a *App) selectedModule() (kmod.Entry, bool) {
 	if a.tab != tabModules {
 		return kmod.Entry{}, false
 	}
-	return a.mods.selected()
+	return a.mods.Selected()
 }
 
 func (a *App) isLoaded(name string) bool {
@@ -424,7 +427,7 @@ func (a *App) toggleBootLoad() error {
 
 // bootPanelList is the list the Boot config panel shows: kmodtui's own
 // entries, or every config file.
-func (a *App) bootPanelList() *list[kmod.BootEntry] {
+func (a *App) bootPanelList() *gocuikit.List[kmod.BootEntry] {
 	if a.bootTab == 1 {
 		return a.allList
 	}
@@ -438,7 +441,7 @@ func (a *App) ownedByKmodtui(e kmod.BootEntry) bool {
 }
 
 func (a *App) removeSelectedBootEntry() error {
-	e, ok := a.bootPanelList().selected()
+	e, ok := a.bootPanelList().Selected()
 	if !ok {
 		return nil
 	}
@@ -507,7 +510,7 @@ func (a *App) computeChanges() []change {
 }
 
 func (a *App) fixSelectedChange() error {
-	c, ok := a.changes.selected()
+	c, ok := a.changes.Selected()
 	if !ok || c.fix == nil {
 		return nil
 	}

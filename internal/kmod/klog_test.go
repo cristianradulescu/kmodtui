@@ -28,7 +28,7 @@ not a journal line` + "\x1b[2J"
 	assertEqual(t, "lines", ParseJournal(out), []LogLine{
 		{Time: "Oct 24 18:24:10", Msg: "mt7925e 0000:c1:00.0: WM Firmware Version: ____000000, Build Time: 20260605184805"},
 		{Time: "Oct 24 18:24:09", Msg: "mt7925e 0000:c1:00.0: enabling device (0000 -> 0002)"},
-		{Msg: "not a journal line�[2J"},
+		{Msg: `not a journal line\x1b[2J`},
 	})
 }
 

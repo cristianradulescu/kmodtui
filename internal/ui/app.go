@@ -11,6 +11,8 @@ import (
 
 	"github.com/jesseduffield/gocui"
 
+	"github.com/cristianradulescu/gocuikit"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
@@ -30,6 +32,9 @@ const (
 	viewValue   = "value"
 	viewMessage = "message"
 )
+
+// allViews lists every view that has keybindings.
+var allViews = []string{viewStatus, viewModules, viewBoot, viewChanges, viewDetails, viewLog, viewFilter, viewHelp, viewConfirm, viewParams, viewValue, viewMessage}
 
 // panelOrder is the Tab cycle.
 var panelOrder = []string{viewStatus, viewModules, viewBoot, viewChanges, viewDetails, viewLog}
@@ -58,7 +63,7 @@ type App struct {
 	src *kmod.Source
 	// background runs work off the UI goroutine and then runs the function
 	// it returns on the UI goroutine. Tests make it synchronous.
-	background func(work func() func())
+	background gocuikit.Background
 
 	// Data, replaced by reload.
 	status     kmod.Status
@@ -89,23 +94,25 @@ type App struct {
 	// UI state.
 	showAll      bool
 	tab          int
-	mods         *list[kmod.Entry]
-	devs         *list[kmod.Device]
-	bootList     *list[kmod.BootEntry]
-	allList      *list[kmod.BootEntry] // Boot config panel, "All files" tab
+	mods         *gocuikit.List[kmod.Entry]
+	devs         *gocuikit.List[kmod.Device]
+	bootList     *gocuikit.List[kmod.BootEntry]
+	allList      *gocuikit.List[kmod.BootEntry] // Boot config panel, "All files" tab
 	bootTab      int
-	changes      *list[change]
+	changes      *gocuikit.List[change]
 	filters      map[string]string // per list, see listKey
 	context      string            // left panel whose selection Details shows
-	popups       []string          // open popups, topmost last
-	beforePopup  string            // view to refocus when the last popup closes
-	act          *action           // the action the confirm popup offers
-	params       *list[paramRow]
+	popups       *gocuikit.Stack   // open popups, see popups.go
+	filterPrompt *gocuikit.Prompt
+	valuePrompt  *gocuikit.Prompt
+	help         *gocuikit.Popup
+	act          *action // the action the confirm popup offers
+	params       *gocuikit.List[paramRow]
 	paramModule  string
 	valueErr     string // why the last value typed in the value prompt was refused
 	message      string // text of the message popup
 	logLines     []string
-	bindings     []*binding
+	keys         *gocuikit.Keymap
 	ready        bool // views exist and have been rendered once
 	detailsDirty bool
 	size         [2]int
@@ -122,25 +129,28 @@ func New(src *kmod.Source) *App {
 		klog:    map[string]*kernelLog{},
 		filters: map[string]string{},
 	}
-	a.mods = newList(
-		func(e kmod.Entry) string { return e.Name },
-		func(e kmod.Entry, q string) bool { return strings.Contains(strings.ToLower(e.Name), kmod.Normalize(q)) },
-	)
-	a.devs = newList(func(d kmod.Device) string { return d.Bus + d.Addr }, matchDevice)
-	a.bootList = newList(
+	a.mods = gocuikit.NewList(func(e kmod.Entry) string { return e.Name }, matchModule)
+	a.devs = gocuikit.NewList(func(d kmod.Device) string { return d.Bus + d.Addr }, matchDevice)
+	a.bootList = gocuikit.NewList(
 		func(e kmod.BootEntry) string { return fmt.Sprintf("%s:%d", e.File, e.Line) },
 		func(e kmod.BootEntry, q string) bool { return strings.Contains(e.Module, q) },
 	)
-	a.allList = newList(
+	a.allList = gocuikit.NewList(
 		func(e kmod.BootEntry) string { return fmt.Sprintf("%s:%d", e.File, e.Line) },
 		func(e kmod.BootEntry, q string) bool {
 			return strings.Contains(strings.ToLower(e.Kind.String()+" "+e.Module+" "+e.Args+" "+e.File), q) ||
 				strings.Contains(kmod.Normalize(strings.ToLower(e.Module)), kmod.Normalize(q))
 		},
 	)
-	a.changes = newList(func(c change) string { return c.key }, func(change, string) bool { return true })
-	a.params = newList(func(r paramRow) string { return r.name }, func(paramRow, string) bool { return true })
+	a.changes = gocuikit.NewList(func(c change) string { return c.key }, nil)
+	a.params = gocuikit.NewList(func(r paramRow) string { return r.name }, nil)
 	return a
+}
+
+// matchModule and the other match functions get a lower-cased, trimmed,
+// non-empty query.
+func matchModule(e kmod.Entry, q string) bool {
+	return strings.Contains(strings.ToLower(e.Name), kmod.Normalize(q))
 }
 
 func matchDevice(d kmod.Device, q string) bool {
@@ -165,12 +175,7 @@ func (a *App) Run() error {
 		return fmt.Errorf("starting the terminal UI: %w", err)
 	}
 	defer g.Close()
-	a.background = func(work func() func()) {
-		go func() {
-			apply := work()
-			g.Update(func(*gocui.Gui) error { apply(); return nil })
-		}()
-	}
+	a.background = gocuikit.NewBackground(g)
 	a.exec = pkexecExecutor{g: g}
 	if err := a.init(g); err != nil {
 		return err
@@ -187,16 +192,7 @@ func (a *App) init(g *gocui.Gui) error {
 	g.SelFrameColor = gocui.ColorGreen
 	g.SelFgColor = gocui.ColorGreen | gocui.AttrBold
 	g.ShowListFooter = true
-	// A view binding that does not apply right now returns
-	// ErrKeybindingNotHandled so a global binding can take the key. When none
-	// does, gocui hands that error to MainLoop, which would exit; a key that
-	// does nothing is not an error.
-	g.ErrorHandler = func(err error) error {
-		if errors.Is(err, gocui.ErrKeybindingNotHandled) {
-			return nil
-		}
-		return err
-	}
+	a.initPopups(g)
 	g.SetManagerFunc(a.layout)
 	a.reload()
 	if err := a.registerBindings(); err != nil {
@@ -260,19 +256,19 @@ func (a *App) reload() {
 
 	a.info = map[string]*moduleInfo{}
 	a.klog = map[string]*kernelLog{}
-	a.mods.set(kmod.Entries(a.loaded, a.idx, a.showAll))
-	a.devs.set(a.devices)
-	a.bootList.set(a.boot)
-	a.allList.set(a.allConf)
-	a.changes.set(a.computeChanges())
+	a.mods.Set(kmod.Entries(a.loaded, a.idx, a.showAll))
+	a.devs.Set(a.devices)
+	a.bootList.Set(a.boot)
+	a.allList.Set(a.allConf)
+	a.changes.Set(a.computeChanges())
 }
 
 // loadFwupd asks fwupd about device firmware in the background. Without
 // fwupdmgr, Details shows nothing about it and the log says so once.
 func (a *App) loadFwupd() {
-	a.background(func() func() {
+	a.background(func() func() error {
 		devs, op := a.src.FwupdDevices()
-		return func() {
+		return func() error {
 			a.fwupd = devs
 			switch {
 			case errors.Is(op.Err, kmod.ErrNoFwupd):
@@ -281,6 +277,7 @@ func (a *App) loadFwupd() {
 				a.logOps(op)
 			}
 			a.detailsDirty = true
+			return nil
 		}
 	})
 }
@@ -294,20 +291,6 @@ func firstErr(ops []kmod.Op) error {
 	return nil
 }
 
-// setView wraps gocui's SetView, which returns the new view together with a
-// wrapped ErrUnknownView when it creates one (the fork has no IsUnknownView,
-// and its go-errors wrapper does not support errors.Is).
-func setView(g *gocui.Gui, name string, x0, y0, x1, y1 int) (v *gocui.View, created bool, err error) {
-	v, err = g.SetView(name, x0, y0, x1, y1, 0)
-	if err != nil {
-		if v == nil {
-			return nil, false, err
-		}
-		return v, true, nil
-	}
-	return v, false, nil
-}
-
 // layout positions every view; gocui calls it before each redraw.
 func (a *App) layout(g *gocui.Gui) error {
 	maxX, maxY := g.Size()
@@ -317,7 +300,7 @@ func (a *App) layout(g *gocui.Gui) error {
 	h := maxY - 1 // the last row is the key-hint bar
 	lw := leftWidth(maxX)
 	statusH, changesH := 5, 3
-	bootH := min(max(a.bootList.len(), 1)+2, 6)
+	bootH := min(max(a.bootList.Len(), 1)+2, 6)
 	if a.context == viewBoot {
 		bootH = max(bootH, (h-statusH-changesH)/2)
 	}
@@ -325,20 +308,20 @@ func (a *App) layout(g *gocui.Gui) error {
 	detailsH := max(h*2/3, 3)
 
 	rects := []struct {
-		name           string
-		x0, y0, x1, y1 int
+		name string
+		gocuikit.Rect
 	}{
-		{viewStatus, 0, 0, lw - 1, statusH - 1},
-		{viewModules, 0, statusH, lw - 1, statusH + modulesH - 1},
-		{viewBoot, 0, statusH + modulesH, lw - 1, statusH + modulesH + bootH - 1},
-		{viewChanges, 0, statusH + modulesH + bootH, lw - 1, h - 1},
-		{viewDetails, lw, 0, maxX - 1, detailsH - 1},
-		{viewLog, lw, detailsH, maxX - 1, h - 1},
+		{viewStatus, gocuikit.Rect{X0: 0, Y0: 0, X1: lw - 1, Y1: statusH - 1}},
+		{viewModules, gocuikit.Rect{X0: 0, Y0: statusH, X1: lw - 1, Y1: statusH + modulesH - 1}},
+		{viewBoot, gocuikit.Rect{X0: 0, Y0: statusH + modulesH, X1: lw - 1, Y1: statusH + modulesH + bootH - 1}},
+		{viewChanges, gocuikit.Rect{X0: 0, Y0: statusH + modulesH + bootH, X1: lw - 1, Y1: h - 1}},
+		{viewDetails, gocuikit.Rect{X0: lw, Y0: 0, X1: maxX - 1, Y1: detailsH - 1}},
+		{viewLog, gocuikit.Rect{X0: lw, Y0: detailsH, X1: maxX - 1, Y1: h - 1}},
 		// Frameless one-line views: content starts at x0+1, y0+1.
-		{viewOptions, -1, maxY - 2, maxX, maxY},
+		{viewOptions, gocuikit.Rect{X0: -1, Y0: maxY - 2, X1: maxX, Y1: maxY}},
 	}
 	for _, r := range rects {
-		v, created, err := setView(g, r.name, r.x0, r.y0, r.x1, r.y1)
+		v, created, err := gocuikit.SetView(g, r.name, r.Rect)
 		if err != nil {
 			return err
 		}
@@ -347,7 +330,7 @@ func (a *App) layout(g *gocui.Gui) error {
 		}
 	}
 
-	if err := a.layoutPopups(g, maxX, maxY); err != nil {
+	if err := a.popups.Layout(g); err != nil {
 		return err
 	}
 
@@ -406,16 +389,14 @@ func (a *App) configure(v *gocui.View) {
 	case viewOptions:
 		v.Frame = false
 	case viewHelp:
-		v.Title = "Keybindings"
 		v.Subtitle = "esc to close"
 	case viewConfirm, viewMessage:
 		v.Wrap = true
 	case viewParams:
 		v.SelBgColor = gocui.ColorBlue
 		v.Highlight = true
-	case viewValue:
-		v.Editable = true
-		v.Editor = gocui.EditorFunc(gocui.SimpleEditor)
+	case viewFilter:
+		v.Frame = false
 	}
 }
 
@@ -473,6 +454,8 @@ func (a *App) move(delta int) error {
 	switch cur := a.currentView(); cur {
 	case viewModules, viewBoot, viewChanges, viewParams:
 		return a.moveList(delta)
+	case viewHelp:
+		a.help.Scroll(delta)
 	default:
 		v, err := a.g.View(cur)
 		if err != nil {
@@ -490,22 +473,26 @@ func (a *App) move(delta int) error {
 // moveList moves the selection of the focused list: Modules/Devices (also
 // while the filter prompt is focused), Boot config, Changes or Parameters.
 func (a *App) moveList(delta int) error {
-	switch a.currentView() {
+	cur := a.currentView()
+	if cur == viewFilter {
+		cur = a.popups.Before() // the panel the filter was opened from
+	}
+	switch cur {
 	case viewBoot:
-		a.bootPanelList().move(delta)
+		a.bootPanelList().Move(delta)
 		a.syncBootSelection()
 	case viewChanges:
-		a.changes.move(delta)
+		a.changes.Move(delta)
 		a.syncChangesSelection()
 	case viewParams:
-		a.params.move(delta)
+		a.params.Move(delta)
 		a.renderParams() // the description below the table follows the selection
 		return nil
 	default:
 		if a.tab == tabModules {
-			a.mods.move(delta)
+			a.mods.Move(delta)
 		} else {
-			a.devs.move(delta)
+			a.devs.Move(delta)
 		}
 		a.syncModulesSelection()
 	}
@@ -548,7 +535,7 @@ func (a *App) listKey(view string) string {
 
 func (a *App) toggleAll() error {
 	a.showAll = !a.showAll
-	a.mods.set(kmod.Entries(a.loaded, a.idx, a.showAll))
+	a.mods.Set(kmod.Entries(a.loaded, a.idx, a.showAll))
 	if a.showAll {
 		a.logOps(kmod.Op{
 			Desc: "List all available modules",
@@ -570,7 +557,7 @@ func (a *App) refresh() error {
 // gotoDeviceModule jumps from a device to the module driving it (or the
 // first candidate module for an unbound device).
 func (a *App) gotoDeviceModule() error {
-	d, ok := a.devs.selected()
+	d, ok := a.devs.Selected()
 	if !ok {
 		return nil
 	}
@@ -582,12 +569,12 @@ func (a *App) gotoDeviceModule() error {
 		t = kmod.Normalize(t)
 		a.tab = tabModules
 		a.filters["modules"] = ""
-		a.mods.setFilter("")
-		if !a.mods.selectKey(t) && !a.showAll {
+		a.mods.SetFilter("")
+		if !a.mods.SelectKey(t) && !a.showAll {
 			a.showAll = true
-			a.mods.set(kmod.Entries(a.loaded, a.idx, true))
+			a.mods.Set(kmod.Entries(a.loaded, a.idx, true))
 		}
-		if a.mods.selectKey(t) {
+		if a.mods.SelectKey(t) {
 			break
 		}
 	}

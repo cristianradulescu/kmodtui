@@ -271,7 +271,11 @@ packaging/          polkit policy template
 ```
 
 The UI uses [jesseduffield/gocui](https://github.com/jesseduffield/gocui)
-(lazygit's fork), pinned to a master commit. Every filesystem read goes
+(lazygit's fork), pinned to a master commit. The generic UI pieces
+(keymap, popup stack, prompts, filterable lists, text helpers) and the
+escaping of untrusted strings come from
+[gocuikit](https://github.com/cristianradulescu/gocuikit), shared with other
+tools built the same way and pinned in `go.mod` like any module. Every filesystem read goes
 through an injectable root and every command through an injectable runner,
 so the parsers are tested against fixture trees captured from a real system
 (see `internal/kmod/testdata/README.md`), and the UI is tested headlessly by

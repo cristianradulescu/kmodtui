@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // Param is the current value of a module parameter from
@@ -36,7 +38,7 @@ func (s *Source) Params(module string) ([]Param, Op) {
 	}
 	params := make([]Param, 0, len(entries))
 	for _, e := range entries {
-		p := Param{Name: Clean(e.Name())}
+		p := Param{Name: termsafe.String(e.Name())}
 		if fi, err := e.Info(); err == nil {
 			p.Writable = fi.Mode().Perm()&0o200 != 0
 		}
@@ -44,14 +46,14 @@ func (s *Source) Params(module string) ([]Param, Op) {
 		b, err := s.readFile(file)
 		switch {
 		case err == nil:
-			p.Value = Clean(strings.TrimRight(string(b), "\n"))
+			p.Value = termsafe.String(strings.TrimRight(string(b), "\n"))
 		case errors.Is(err, fs.ErrPermission):
 			p.Unreadable = "root only"
 			if fi, serr := s.stat(file); serr == nil && fi.Mode().Perm()&0o444 == 0 {
 				p.Unreadable = "write-only"
 			}
 		default:
-			p.Unreadable = Clean(err.Error())
+			p.Unreadable = termsafe.String(err.Error())
 		}
 		params = append(params, p)
 	}

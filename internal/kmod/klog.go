@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // LogLine is one kernel message.
@@ -70,14 +72,14 @@ func ParseJournal(out string) []LogLine {
 		ts, rest, ok := strings.Cut(l, " ")
 		t, err := time.Parse(time.RFC3339, ts)
 		if !ok || err != nil {
-			lines = append(lines, LogLine{Msg: Clean(l)})
+			lines = append(lines, LogLine{Msg: termsafe.String(l)})
 			continue
 		}
 		// Drop "<host> kernel: ".
 		if _, msg, ok := strings.Cut(rest, " kernel: "); ok {
 			rest = msg
 		}
-		lines = append(lines, LogLine{Time: t.Format("Jan 02 15:04:05"), Msg: Clean(rest)})
+		lines = append(lines, LogLine{Time: t.Format("Jan 02 15:04:05"), Msg: termsafe.String(rest)})
 	}
 	return lines
 }

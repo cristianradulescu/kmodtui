@@ -12,6 +12,9 @@ import (
 
 	"github.com/jesseduffield/gocui"
 
+	"github.com/cristianradulescu/gocuikit"
+	"github.com/cristianradulescu/gocuikit/tuitest"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
@@ -96,13 +99,9 @@ func newTestApp(t *testing.T, root string, w, h int) *App {
 // tests behave the same whether or not they run as root.
 func newTestAppAs(t *testing.T, root string, w, h, euid int) *App {
 	t.Helper()
-	g, err := gocui.NewGui(gocui.NewGuiOpts{OutputMode: gocui.OutputTrue, Headless: true, Width: w, Height: h})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(g.Close)
+	g := tuitest.New(t, w, h)
 	a := New(&kmod.Source{Root: root, Runner: fixtureRunner{}})
-	a.background = func(work func() func()) { work()() }
+	a.background = tuitest.Inline(t)
 	a.exec = &fakeExecutor{}
 	a.euid = euid
 	if err := a.init(g); err != nil {
@@ -114,51 +113,21 @@ func newTestAppAs(t *testing.T, root string, w, h, euid int) *App {
 
 func (a *App) redraw(t *testing.T) {
 	t.Helper()
-	if err := a.g.ForceLayoutAndRedraw(); err != nil {
-		t.Fatal(err)
-	}
+	tuitest.Draw(t, a.g)
 }
 
-// press dispatches a key through the binding table the way gocui does:
-// the focused view's binding first; if it declines (ErrKeybindingNotHandled),
-// the first global binding for the key. Whatever error is left goes through
-// the Gui's ErrorHandler, as gocui's event loop does, and a non-nil result
-// is what would end MainLoop.
+// press dispatches a key exactly as gocui's event loop does (tuitest.Press),
+// including passing leftover errors through the Gui's ErrorHandler; a
+// non-nil result is what would end MainLoop.
 func (a *App) press(t *testing.T, key any) error {
 	t.Helper()
-	cur := a.currentView()
-	var err error
-	handled := false
-	for _, global := range []bool{false, true} {
-		for _, b := range a.bindings {
-			if (b.views == nil) != global || !slices.Contains(b.keys, key) {
-				continue
-			}
-			if !global && !slices.Contains(b.views, cur) {
-				continue
-			}
-			err = a.wrap(b)(a.g, a.g.CurrentView())
-			handled = !errors.Is(err, gocui.ErrKeybindingNotHandled)
-			break
-		}
-		if handled {
-			break
-		}
-	}
-	if err != nil && !errors.Is(err, gocui.ErrQuit) && a.g.ErrorHandler != nil {
-		err = a.g.ErrorHandler(err)
-	}
-	a.redraw(t)
-	return err
+	return tuitest.Press(t, a.g, a.keys, key)
 }
 
 // typeText feeds runes to the focused editable view through its editor.
 func (a *App) typeText(t *testing.T, s string) {
 	t.Helper()
-	v := a.g.CurrentView()
-	for _, ch := range s {
-		v.Editor.Edit(v, 0, ch, gocui.ModNone)
-	}
+	tuitest.TypeInto(t, a.g, a.currentView(), s)
 	a.redraw(t)
 }
 
@@ -174,28 +143,13 @@ func (a *App) viewText(t *testing.T, name string) string {
 }
 
 // logText is the command log before wrapping.
-func (a *App) logText() string { return stripSGR(strings.Join(a.logLines, "\n")) }
+func (a *App) logText() string { return gocuikit.StripANSI(strings.Join(a.logLines, "\n")) }
 
-// flat collapses whitespace so assertions survive word wrapping.
-func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-func assertContains(t *testing.T, what, text string, wants ...string) {
-	t.Helper()
-	for _, w := range wants {
-		if !strings.Contains(flat(text), flat(w)) {
-			t.Errorf("%s: missing %q in:\n%s", what, w, text)
-		}
-	}
-}
-
-func assertNotContains(t *testing.T, what, text string, unwanted ...string) {
-	t.Helper()
-	for _, w := range unwanted {
-		if strings.Contains(flat(text), flat(w)) {
-			t.Errorf("%s: unexpected %q in:\n%s", what, w, text)
-		}
-	}
-}
+var (
+	flat              = tuitest.Flat // collapses whitespace so assertions survive word wrapping
+	assertContains    = tuitest.AssertContains
+	assertNotContains = tuitest.AssertNotContains
+)
 
 func TestStartupScreen(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {200, 60}} {
@@ -257,7 +211,7 @@ func TestNavigationAndFocus(t *testing.T) {
 	assertContains(t, "screen", a.screen(), "1 of 29")
 
 	// Out-of-tree, unsigned, tainting module.
-	a.mods.selectKey("vboxdrv")
+	a.mods.SelectKey("vboxdrv")
 	a.syncModulesSelection()
 	a.renderDetails()
 	assertContains(t, "details", a.viewText(t, viewDetails), "vboxdrv", "unsigned", "out-of-tree", "Taint        OE",
@@ -353,7 +307,7 @@ func TestFilterHintsAtAllModules(t *testing.T) {
 	assertContains(t, "modules", flat(a.viewText(t, viewModules)),
 		"No loaded module matches the filter.", "1 more in all modules: press A")
 	a.mustPress(t, gocui.KeyEnter, 'A')
-	if e, ok := a.mods.selected(); !ok || e.Name != "r8169" {
+	if e, ok := a.mods.Selected(); !ok || e.Name != "r8169" {
 		t.Errorf("selected %q, want r8169", e.Name)
 	}
 	// Matching nothing anywhere keeps the plain message.
@@ -374,7 +328,7 @@ func TestShowAllModules(t *testing.T) {
 	modules := a.viewText(t, viewModules)
 	assertContains(t, "modules", modules, "○ e1000e", "■ ext4", "built-in", "● amdgpu")
 
-	a.mods.selectKey("e1000e")
+	a.mods.SelectKey("e1000e")
 	a.syncModulesSelection()
 	a.renderDetails()
 	assertContains(t, "details", a.viewText(t, viewDetails), "not loaded", "$ modprobe --show-depends e1000e")
@@ -393,7 +347,7 @@ func TestDevicesTab(t *testing.T) {
 	assertNotContains(t, "bar", a.viewText(t, viewOptions), "All modules: A")
 
 	// Unbound NPU: candidates from modules.alias and the resolve-alias command.
-	a.devs.selectKey("pci0000:c3:00.1")
+	a.devs.SelectKey("pci0000:c3:00.1")
 	a.syncModulesSelection()
 	a.renderDetails()
 	assertContains(t, "details", a.viewText(t, viewDetails), "none bound", "amdxdna (from modules.alias)",
@@ -406,7 +360,7 @@ func TestDevicesTab(t *testing.T) {
 	if a.tab != tabModules || !a.showAll {
 		t.Fatalf("tab=%d showAll=%v, want modules tab with all modules", a.tab, a.showAll)
 	}
-	if e, _ := a.mods.selected(); e.Name != "amdxdna" {
+	if e, _ := a.mods.Selected(); e.Name != "amdxdna" {
 		t.Errorf("selected %q, want amdxdna", e.Name)
 	}
 
@@ -414,7 +368,7 @@ func TestDevicesTab(t *testing.T) {
 	if err := a.press(t, ']'); err != nil {
 		t.Fatal(err)
 	}
-	a.devs.selectKey("usb1-1")
+	a.devs.SelectKey("usb1-1")
 	a.renderDetails()
 	assertContains(t, "usb details", a.viewText(t, viewDetails),
 		"1-1:1.0  Video     uvcvideo (loaded)", "1-1:1.4  class fe  none bound", "usb:v174Fp1826d1010dcEFdsc02dp01icFEisc01ip01in04",
@@ -506,7 +460,7 @@ func TestHostileDeviceStringsStayOnOneRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := strings.Split(strings.TrimRight(a.viewText(t, viewModules), "\n"), "\n")
-	if len(rows) != 1 || !strings.Contains(rows[0], "Evil�[2J�Fake") {
+	if len(rows) != 1 || !strings.Contains(rows[0], `Evil\x1b[2J\x0aFake`) {
 		t.Errorf("device rows = %q, want one row with the escape neutralized", rows)
 	}
 }
@@ -518,20 +472,20 @@ func TestRootWarning(t *testing.T) {
 	if a.currentView() != viewMessage {
 		t.Fatalf("focus = %q, want the message popup", a.currentView())
 	}
-	assertContains(t, "message", flat(stripSGR(a.viewText(t, viewMessage))),
+	assertContains(t, "message", flat(gocuikit.StripANSI(a.viewText(t, viewMessage))),
 		"kmodtui is running as root, which it does not need.",
 		"Run it as your normal user.", "polkit approves every change without asking")
 	assertContains(t, "log", a.logText(), "$ id -u  # kmodtui runs as root, which it does not need")
 	a.mustPress(t, gocui.KeyEsc)
 	if a.currentView() != viewModules || a.topPopup() != "" {
-		t.Errorf("after closing: focus %q, popups %v; want modules, none", a.currentView(), a.popups)
+		t.Errorf("after closing: focus %q, top popup %q; want modules, none", a.currentView(), a.topPopup())
 	}
 }
 
 func TestNoRootWarningForNormalUser(t *testing.T) {
 	a := newTestApp(t, fixtureRoot, 140, 45)
 	if a.currentView() != viewModules || a.topPopup() != "" {
-		t.Errorf("focus %q, popups %v; want modules, none", a.currentView(), a.popups)
+		t.Errorf("focus %q, top popup %q; want modules, none", a.currentView(), a.topPopup())
 	}
 	if strings.Contains(a.logText(), "id -u") {
 		t.Error("the root check was logged for a normal user")
@@ -545,10 +499,10 @@ func TestSerioTouchpad(t *testing.T) {
 	a.mustPress(t, ']')
 	assertContains(t, "devices", a.viewText(t, viewModules), "serio serio1", "SynPS/2 Synaptics", "psmouse", "serio serio0", "atkbd")
 
-	a.devs.selectKey("serioserio1")
+	a.devs.SelectKey("serioserio1")
 	a.syncModulesSelection()
 	a.renderDetails()
-	assertContains(t, "details", flat(stripSGR(a.viewText(t, viewDetails))),
+	assertContains(t, "details", flat(gocuikit.StripANSI(a.viewText(t, viewDetails))),
 		"Address serio serio1", "Port i8042 AUX port", "Input SynPS/2 Synaptics TouchPad",
 		"Driver psmouse", "Modalias serio:ty01pr00id00ex00",
 		"$ grep -H . /sys/bus/serio/devices/serio1/description /sys/bus/serio/devices/serio1/input/*/name",
@@ -557,12 +511,12 @@ func TestSerioTouchpad(t *testing.T) {
 	assertNotContains(t, "details", a.viewText(t, viewDetails), "Vendor")
 
 	a.mustPress(t, gocui.KeyEnter)
-	if e, _ := a.mods.selected(); a.tab != tabModules || e.Name != "psmouse" {
+	if e, _ := a.mods.Selected(); a.tab != tabModules || e.Name != "psmouse" {
 		t.Fatalf("tab=%d selected %q, want psmouse in the modules tab", a.tab, e.Name)
 	}
 	// Unloading it takes the touchpad and the TrackPoint: only y runs it.
 	a.mustPress(t, 'u')
-	assertContains(t, "confirm", flat(stripSGR(a.viewText(t, viewConfirm))),
+	assertContains(t, "confirm", flat(gocuikit.StripANSI(a.viewText(t, viewConfirm))),
 		"drives input device serio serio1 (SynPS/2 Synaptics TouchPad)",
 		"drives input device serio serio6 (TPPS/2 Elan TrackPoint)", "y: run anyway")
 }
@@ -572,7 +526,7 @@ func TestSerioTouchpad(t *testing.T) {
 func TestFirmwareInDetails(t *testing.T) {
 	a := newTestApp(t, fixtureRoot, 140, 60)
 	a.selectModule(t, "mt7925e")
-	assertContains(t, "details", flat(stripSGR(a.viewText(t, viewDetails))), "Firmware 2 files, all present",
+	assertContains(t, "details", flat(gocuikit.StripANSI(a.viewText(t, viewDetails))), "Firmware 2 files, all present",
 		`$ for f in $(modinfo -F firmware mt7925e); do ls /lib/firmware/$f* >/dev/null 2>&1 || echo "missing: $f"; done`)
 }
 
@@ -586,7 +540,7 @@ func TestMissingFirmwareInDetails(t *testing.T) {
 	}
 	a := newTestApp(t, root, 140, 60)
 	a.selectModule(t, "amdgpu")
-	text := flat(stripSGR(a.viewText(t, viewDetails)))
+	text := flat(gocuikit.StripANSI(a.viewText(t, viewDetails)))
 	assertContains(t, "details", text, "Firmware 3 files, 2 missing",
 		"amdgpu/cyan_skillfish_gpu_info.bin missing, and the kernel asked for it this boot",
 		"amdgpu/navi12_gpu_info.bin missing, not in this boot's kernel log",
@@ -600,12 +554,12 @@ func (a *App) selectDevice(t *testing.T, key string) string {
 	if a.tab != tabDevices {
 		a.mustPress(t, ']')
 	}
-	if !a.devs.selectKey(key) {
+	if !a.devs.SelectKey(key) {
 		t.Fatalf("device %s not in the list", key)
 	}
 	a.syncModulesSelection()
 	a.renderDetails()
-	return flat(stripSGR(a.viewText(t, viewDetails)))
+	return flat(gocuikit.StripANSI(a.viewText(t, viewDetails)))
 }
 
 // Device firmware from fwupd, matched by vendor and product ID.

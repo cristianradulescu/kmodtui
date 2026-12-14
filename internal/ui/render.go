@@ -10,6 +10,8 @@ import (
 
 	"github.com/jesseduffield/gocui"
 
+	"github.com/cristianradulescu/gocuikit"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
@@ -61,9 +63,9 @@ func (a *App) renderStatus() {
 	if a.statusErr(0) != nil {
 		rel = red("unknown")
 	}
-	fmt.Fprintln(v, dim(fit("Kernel", 12))+rel)
-	fmt.Fprintln(v, dim(fit("Secure Boot", 12))+secureBootText(a.status.SecureBoot, a.statusErr(1)))
-	fmt.Fprint(v, dim(fit("Taint", 12))+taintText(a.status, a.statusErr(2)))
+	fmt.Fprintln(v, dim(gocuikit.Fit("Kernel", 12))+rel)
+	fmt.Fprintln(v, dim(gocuikit.Fit("Secure Boot", 12))+secureBootText(a.status.SecureBoot, a.statusErr(1)))
+	fmt.Fprint(v, dim(gocuikit.Fit("Taint", 12))+taintText(a.status, a.statusErr(2)))
 }
 
 func secureBootText(sb kmod.SecureBoot, err error) string {
@@ -130,11 +132,11 @@ func (a *App) syncModulesSelection() {
 		if a.showAll {
 			footer = append(footer, "all")
 		}
-		counter = a.mods.footer()
-		syncSelection(v, a.mods.len(), a.mods.sel)
+		counter = a.mods.Footer()
+		syncSelection(v, a.mods.Len(), a.mods.Index())
 	} else {
-		counter = a.devs.footer()
-		syncSelection(v, a.devs.len(), a.devs.sel)
+		counter = a.devs.Footer()
+		syncSelection(v, a.devs.Len(), a.devs.Index())
 	}
 	if counter != "" {
 		footer = append(footer, counter)
@@ -143,7 +145,7 @@ func (a *App) syncModulesSelection() {
 }
 
 func (a *App) writeModuleRows(v *gocui.View, width int) {
-	if a.mods.len() == 0 {
+	if a.mods.Len() == 0 {
 		switch {
 		case a.loadedErr != nil && len(a.loaded) == 0:
 			fmt.Fprint(v, red("Cannot list modules: "+errText(a.loadedErr)))
@@ -164,19 +166,19 @@ func (a *App) writeModuleRows(v *gocui.View, width int) {
 		markerW = 2
 	}
 	longest := 0
-	for i := 0; i < a.mods.len(); i++ {
-		longest = max(longest, len(moduleLabel(a.mods.at(i))))
+	for i := 0; i < a.mods.Len(); i++ {
+		longest = max(longest, len(moduleLabel(a.mods.At(i))))
 	}
 	nameW := max(min(longest, width-markerW-sizeW-usedW-2), 8)
 
 	var sb strings.Builder
-	for i := 0; i < a.mods.len(); i++ {
-		e := a.mods.at(i)
+	for i := 0; i < a.mods.Len(); i++ {
+		e := a.mods.At(i)
 		if a.showAll {
 			sb.WriteString(stateMarker(e.State) + " ")
 		}
 		label := moduleLabel(e)
-		cell := fit(label, nameW)
+		cell := gocuikit.Fit(label, nameW)
 		if label != e.Name && strings.HasPrefix(cell, label) {
 			// Colour the taint suffix, e.g. "vboxdrv OE".
 			cell = e.Name + yellow(label[len(e.Name):]) + cell[len(label):]
@@ -205,7 +207,7 @@ func (a *App) hiddenMatches() int {
 	q := strings.ToLower(strings.TrimSpace(a.filters["modules"]))
 	n := 0
 	for _, e := range kmod.Entries(a.loaded, a.idx, true) {
-		if e.State != kmod.Loaded && a.mods.match(e, q) {
+		if e.State != kmod.Loaded && matchModule(e, q) {
 			n++
 		}
 	}
@@ -231,7 +233,7 @@ func stateMarker(s kmod.State) string {
 }
 
 func (a *App) writeDeviceRows(v *gocui.View, width int) {
-	if a.devs.len() == 0 {
+	if a.devs.Len() == 0 {
 		switch {
 		case a.devicesErr != nil && len(a.devices) == 0:
 			fmt.Fprint(v, red("Cannot list devices: "+errText(a.devicesErr)))
@@ -243,8 +245,8 @@ func (a *App) writeDeviceRows(v *gocui.View, width int) {
 		return
 	}
 	busW, addrW, modW := 3, 7, 1
-	for i := 0; i < a.devs.len(); i++ {
-		d := a.devs.at(i)
+	for i := 0; i < a.devs.Len(); i++ {
+		d := a.devs.At(i)
 		busW = max(busW, len(d.Bus))
 		addrW = max(addrW, len(shortAddr(d)))
 		modW = max(modW, len(driverText(d)))
@@ -253,10 +255,10 @@ func (a *App) writeDeviceRows(v *gocui.View, width int) {
 	nameW := max(width-busW-1-addrW-1-modW-1, 8)
 
 	var sb strings.Builder
-	for i := 0; i < a.devs.len(); i++ {
-		d := a.devs.at(i)
-		sb.WriteString(dim(fit(d.Bus, busW)) + " " + fit(shortAddr(d), addrW) + " " + fit(deviceName(d), nameW) + " ")
-		mod := fit(driverText(d), modW)
+	for i := 0; i < a.devs.Len(); i++ {
+		d := a.devs.At(i)
+		sb.WriteString(dim(gocuikit.Fit(d.Bus, busW)) + " " + gocuikit.Fit(shortAddr(d), addrW) + " " + gocuikit.Fit(deviceName(d), nameW) + " ")
+		mod := gocuikit.Fit(driverText(d), modW)
 		switch {
 		case len(d.Drivers()) > 0:
 			sb.WriteString(green(mod))
@@ -311,11 +313,11 @@ func (a *App) renderBoot() {
 		err = a.allConfErr
 	}
 	switch {
-	case l.len() > 0:
+	case l.Len() > 0:
 		width := v.InnerWidth()
 		var sb strings.Builder
-		for i := 0; i < l.len(); i++ {
-			e := l.at(i)
+		for i := 0; i < l.Len(); i++ {
+			e := l.At(i)
 			row := bootKindText(e.Kind) + " " + e.Module
 			switch e.Kind {
 			case kmod.BootBlacklist, kmod.BootLoad:
@@ -328,10 +330,10 @@ func (a *App) renderBoot() {
 				// The file name on the right, shortened or left out before
 				// the entry itself is cut; Details always has the full path.
 				file := path.Base(e.File)
-				room := width - visibleLen(row) - 2
+				room := width - gocuikit.StringWidth(row) - 2
 				if room >= 8 {
-					file = truncate(file, room)
-					row = padRight(row, width-len([]rune(file))-1) + " " + dim(file)
+					file = gocuikit.Truncate(file, room)
+					row = gocuikit.PadRight(row, width-gocuikit.StringWidth(file)-1) + " " + dim(file)
 				}
 			}
 			sb.WriteString(row + "\n")
@@ -359,15 +361,15 @@ func (a *App) syncBootSelection() {
 	if f := a.filters[a.listKey(viewBoot)]; f != "" {
 		footer = append(footer, "filter: "+f)
 	}
-	if c := l.footer(); c != "" {
+	if c := l.Footer(); c != "" {
 		footer = append(footer, c)
 	}
 	v.Footer = strings.Join(footer, " · ")
-	syncSelection(v, l.len(), l.sel)
+	syncSelection(v, l.Len(), l.Index())
 }
 
 func bootKindText(k kmod.BootKind) string {
-	s := fit(k.String(), 12)
+	s := gocuikit.Fit(k.String(), 12)
 	switch k {
 	case kmod.BootBlacklist:
 		return red(s)
@@ -385,12 +387,12 @@ func (a *App) renderChanges() {
 		return
 	}
 	v.Clear()
-	if a.changes.len() == 0 {
+	if a.changes.Len() == 0 {
 		fmt.Fprint(v, dim("No pending changes"))
 	} else {
 		var sb strings.Builder
-		for i := 0; i < a.changes.len(); i++ {
-			sb.WriteString(a.changes.at(i).text + "\n")
+		for i := 0; i < a.changes.Len(); i++ {
+			sb.WriteString(a.changes.At(i).text + "\n")
 		}
 		fmt.Fprint(v, sb.String())
 	}
@@ -399,8 +401,8 @@ func (a *App) renderChanges() {
 
 func (a *App) syncChangesSelection() {
 	if v := a.view(viewChanges); v != nil {
-		v.Footer = a.changes.footer()
-		syncSelection(v, a.changes.len(), a.changes.sel)
+		v.Footer = a.changes.Footer()
+		syncSelection(v, a.changes.Len(), a.changes.Index())
 	}
 }
 
@@ -445,7 +447,7 @@ func (a *App) appendLog(line string) {
 		return // written by the first renderLog
 	}
 	if v := a.view(viewLog); v != nil {
-		fmt.Fprintln(v, indentWrap(line, v.InnerWidth(), 2))
+		fmt.Fprintln(v, gocuikit.IndentWrap(line, v.InnerWidth(), 2))
 	}
 }
 
@@ -457,7 +459,7 @@ func (a *App) renderLog() {
 	v.Clear()
 	var sb strings.Builder
 	for _, l := range a.logLines {
-		sb.WriteString(indentWrap(l, v.InnerWidth(), 2) + "\n")
+		sb.WriteString(gocuikit.IndentWrap(l, v.InnerWidth(), 2) + "\n")
 	}
 	fmt.Fprint(v, sb.String())
 }
@@ -482,16 +484,16 @@ func (a *App) newDetails() *details {
 	return d
 }
 
-func (d *details) line(s string) { d.sb.WriteString(indentWrap(s, d.width, 2) + "\n") }
+func (d *details) line(s string) { d.sb.WriteString(gocuikit.IndentWrap(s, d.width, 2) + "\n") }
 
-func (d *details) field(label, value string) { d.hang(dim(fit(label, labelW)), value) }
+func (d *details) field(label, value string) { d.hang(dim(gocuikit.Fit(label, labelW)), value) }
 
 // hang writes prefix followed by text, wrapping text so continuation lines
 // line up under its first character.
 func (d *details) hang(prefix, text string) {
-	pw := visibleLen(prefix)
+	pw := gocuikit.StringWidth(prefix)
 	avail := d.width - pw
-	if d.width <= 0 || visibleLen(text) <= avail {
+	if d.width <= 0 || gocuikit.StringWidth(text) <= avail {
 		d.sb.WriteString(prefix + text + "\n")
 		return
 	}
@@ -500,7 +502,7 @@ func (d *details) hang(prefix, text string) {
 		d.sb.WriteString(prefix + "\n")
 		prefix, pw, avail = "      ", 6, d.width-6
 	}
-	lines := wrapText(text, avail, avail)
+	lines := gocuikit.WrapStyled(text, avail, avail)
 	d.sb.WriteString(prefix + lines[0] + "\n")
 	for _, l := range lines[1:] {
 		d.sb.WriteString(strings.Repeat(" ", pw) + l + "\n")
@@ -556,7 +558,7 @@ func (a *App) moduleInfo(name string) *moduleInfo {
 	}
 	a.pending[key] = true
 	release := a.status.Release
-	a.background(func() func() {
+	a.background(func() func() error {
 		info, infoOp := a.src.Modinfo(name, release)
 		params, paramsOp := a.src.Params(name)
 		var fw []kmod.Firmware
@@ -564,7 +566,7 @@ func (a *App) moduleInfo(name string) *moduleInfo {
 		if files := info.All("firmware"); len(files) > 0 {
 			fw, fwOp = a.src.FindFirmware(name, files, release)
 		}
-		return func() {
+		return func() error {
 			delete(a.pending, key)
 			a.info[key] = &moduleInfo{info: info, infoErr: infoOp.Err, params: params, paramsErr: paramsOp.Err,
 				firmware: fw, fwCmd: fwOp.Cmd}
@@ -576,13 +578,14 @@ func (a *App) moduleInfo(name string) *moduleInfo {
 				a.logOps(fwOp)
 			}
 			a.detailsDirty = true
+			return nil
 		}
 	})
 	return a.info[key] // already set when background ran synchronously
 }
 
 func (a *App) moduleDetails() string {
-	e, ok := a.mods.selected()
+	e, ok := a.mods.Selected()
 	if !ok {
 		return dim("No module selected.")
 	}
@@ -829,22 +832,22 @@ func (a *App) paramSection(d *details, e kmod.Entry, mi *moduleInfo) {
 		if !r.hasValue {
 			r.value = dim("(not in sysfs)")
 		}
-		valueW = max(valueW, visibleLen(r.value))
+		valueW = max(valueW, gocuikit.StringWidth(r.value))
 	}
 	valueW = min(valueW, 11)
 	for _, r := range sorted {
 		// Names and values are never truncated (they are what you type on
 		// the command line); long ones just push the description right.
-		prefix := "  " + padRight(r.name, nameW) + "  "
+		prefix := "  " + gocuikit.PadRight(r.name, nameW) + "  "
 		if live {
-			prefix = "  " + padRight(r.name, nameW) + " = " + padRight(r.value, valueW) + "  "
+			prefix = "  " + gocuikit.PadRight(r.name, nameW) + " = " + gocuikit.PadRight(r.value, valueW) + "  "
 		}
 		d.hang(prefix, dim(r.desc))
 	}
 }
 
 func (a *App) deviceDetails() string {
-	dev, ok := a.devs.selected()
+	dev, ok := a.devs.Selected()
 	if !ok {
 		return dim("No device selected.")
 	}
@@ -963,7 +966,7 @@ func (a *App) interfaceRows(d *details, bs []kmod.Binding) {
 	}
 	classW = min(classW, 24)
 	for _, b := range bs {
-		row := "  " + fit(b.Path, pathW) + "  " + fit(ifaceClass(b), classW) + "  "
+		row := "  " + gocuikit.Fit(b.Path, pathW) + "  " + gocuikit.Fit(ifaceClass(b), classW) + "  "
 		switch {
 		case b.Driver != "":
 			row += a.moduleState(b)
@@ -1049,7 +1052,7 @@ func (a *App) statusDetails() string {
 
 func (a *App) bootDetails() string {
 	d := a.newDetails()
-	e, ok := a.bootPanelList().selected()
+	e, ok := a.bootPanelList().Selected()
 	if !ok && a.bootTab == 1 {
 		d.line(bold("All config files"))
 		d.line("")
@@ -1122,7 +1125,7 @@ func (a *App) bootDetails() string {
 
 func (a *App) changesDetails() string {
 	d := a.newDetails()
-	c, ok := a.changes.selected()
+	c, ok := a.changes.Selected()
 	if !ok {
 		d.line(bold("Changes"))
 		d.line("")
@@ -1132,7 +1135,7 @@ func (a *App) changesDetails() string {
 		d.commands("stat -c '%y %n' /etc/modprobe.d " + kmod.ModprobeConf + " /boot/initrd.img")
 		return d.String()
 	}
-	d.line(bold(stripSGR(c.text)))
+	d.line(bold(gocuikit.StripANSI(c.text)))
 	d.line("")
 	for _, l := range c.detail {
 		d.line(l)

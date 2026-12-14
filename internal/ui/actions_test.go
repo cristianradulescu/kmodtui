@@ -21,11 +21,11 @@ func (a *App) selectModule(t *testing.T, name string) {
 	if err := a.focus(viewModules); err != nil {
 		t.Fatal(err)
 	}
-	if !a.mods.selectKey(name) {
+	if !a.mods.SelectKey(name) {
 		if err := a.toggleAll(); err != nil {
 			t.Fatal(err)
 		}
-		if !a.mods.selectKey(name) {
+		if !a.mods.SelectKey(name) {
 			t.Fatalf("module %s not in the list", name)
 		}
 	}
@@ -92,7 +92,7 @@ func TestUnloadNeedsExplicitYesWhenRisky(t *testing.T) {
 	a.mustPress(t, 'y')
 	assertCalls(t, a, "unload nvme")
 	if a.currentView() != viewModules || a.topPopup() != "" {
-		t.Errorf("after running: focus %q, popups %v", a.currentView(), a.popups)
+		t.Errorf("after running: focus %q, top popup %q", a.currentView(), a.topPopup())
 	}
 	assertContains(t, "log", a.logText(), "$ pkexec /usr/local/libexec/kmodtui-helper unload nvme  # Unload nvme")
 	// The state is re-read afterwards.
@@ -228,7 +228,7 @@ func TestSetParam(t *testing.T) {
 	a.mustPress(t, '1', '2', gocui.KeyEnter)
 	assertCalls(t, a, "set-param nvme io_queue_depth 512 --now --boot")
 	if a.topPopup() != "" {
-		t.Errorf("popups still open: %v", a.popups)
+		t.Errorf("popups still open: %q", a.topPopup())
 	}
 }
 
@@ -289,7 +289,7 @@ func TestChangesPanel(t *testing.T) {
 	assertContains(t, "changes", a.viewText(t, viewChanges), "uvcvideo is blacklisted but loaded")
 
 	a.initramfs = true
-	a.changes.set(a.computeChanges())
+	a.changes.Set(a.computeChanges())
 	a.renderChanges()
 	// The selection stays on the item that was selected; go to the top.
 	a.mustPress(t, '4', 'g')
@@ -379,7 +379,7 @@ func TestUnloadedModuleStaysSelected(t *testing.T) {
 	}
 	a.mustPress(t, 'u', gocui.KeyEnter)
 	assertCalls(t, a, "unload bridge")
-	e, ok := a.mods.selected()
+	e, ok := a.mods.Selected()
 	if !ok || e.Name != "bridge" || e.State != kmod.Available {
 		t.Fatalf("selected = %+v, want bridge, not loaded", e)
 	}

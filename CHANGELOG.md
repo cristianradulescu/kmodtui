@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The generic UI pieces (keymap, popup stack, prompts, filterable lists,
+  text helpers) and the escaping of untrusted strings moved to the shared
+  gocuikit library.
+- Control characters in text from sysfs, modinfo, config files and command
+  output show as visible escapes (`\x1b`) instead of `�`; Unicode format
+  characters such as bidi overrides are escaped too.
+- Columns and wrapped text are measured in terminal cells, so wide
+  characters in device names no longer push columns out of line.
+- When a refresh removes the selected item, the selection stays where it
+  was instead of jumping to the top of the list.
+- The keybindings popup is as wide as its content, so its last line is no
+  longer cut.
+
+### Fixed
+
+- ↓/↑ in the filter prompt of the Boot config panel moved the Modules list
+  instead of the list being filtered.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

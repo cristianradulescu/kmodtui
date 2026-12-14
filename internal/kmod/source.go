@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // Op describes one read (or, later, one action): what it was, the exact CLI
@@ -82,10 +84,10 @@ func (s *Source) readFile(p string) ([]byte, error) {
 }
 
 // readString reads a small attribute file, trims surrounding whitespace and
-// cleans control characters (see Clean).
+// makes it safe to display (termsafe.String).
 func (s *Source) readString(p string) (string, error) {
 	b, err := s.readFile(p)
-	return Clean(strings.TrimSpace(string(b))), err
+	return termsafe.String(strings.TrimSpace(string(b))), err
 }
 
 func (s *Source) readDir(p string) ([]fs.DirEntry, error) {
@@ -103,7 +105,7 @@ func (s *Source) linkName(p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return Clean(filepath.Base(target)), nil
+	return termsafe.String(filepath.Base(target)), nil
 }
 
 func (s *Source) exists(p string) bool {

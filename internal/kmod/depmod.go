@@ -10,6 +10,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/cristianradulescu/gocuikit/termsafe"
 )
 
 // DepIndex is the module index depmod writes to /lib/modules/<release>:
@@ -34,7 +36,7 @@ func ModuleNameFromPath(p string) string {
 	if i := strings.Index(base, ".ko"); i >= 0 {
 		base = base[:i]
 	}
-	return Normalize(Clean(base))
+	return Normalize(termsafe.String(base))
 }
 
 func newDepIndex() *DepIndex {

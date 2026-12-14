@@ -36,17 +36,29 @@ end-to-end check of writes is the user's: they run `sudo make install`.
   firmware files in the loader's directories; `fwupd.go` reads device
   firmware from fwupd and matches it to devices; `klog.go` reads the kernel
   journal (`-D <root>/var/log/journal` for a fixture root). Must not import
-  gocui or anything UI-related.
+  gocui or anything UI-related; `gocuikit/termsafe` (standard library only)
+  is the one gocuikit package it uses.
 - `packaging/` - polkit policy template; `@HELPER@` is filled in by `make
   build` and must match `ui.HelperPath` (also set by the Makefile).
-- `internal/ui` - gocui views, keybindings, list state, rendering.
+- `internal/ui` - gocui views, keybindings, rendering, on top of gocuikit
+  (see below).
   - `app.go`: state, layout, focus, handlers. `render.go`: panel and
-    Details text. `keys.go`: the binding table (registration, bottom bar and
-    `?` popup all come from it; add keys there only). `list.go`: filterable
-    list state with no gocui dependency.
-  - `popups.go`: a stack of popups (filter, help, confirm, params, value,
-    message). Open/close only through `openPopup`/`closePopup`; closing the
-    last one refocuses the view that was focused before the first.
+    Details text. `format.go`: kmodtui's palette (`dim` is faint, SGR 2)
+    and app-specific formatters. `keys.go`: the binding table, a
+    `gocuikit.Keymap` (registration, bottom bar hints and the `?` popup all
+    come from it; add keys there only). Hint text is "Action: key"; a
+    binding without `Hint`/`HintFunc` stays out of the bar. Help sections
+    come from `helpGroup`.
+  - Lists are `gocuikit.List[T]` (selection kept by key; gocui scrolls via
+    `FocusPoint`, so `Height` stays 0).
+  - `popups.go`: one `gocuikit.Stack` for all popups. The filter and value
+    prompts are `gocuikit.Prompt`s, help is a `gocuikit.Popup`, and
+    confirm, params and message are `gocuikit.Custom` panels (`a.panel`;
+    `Dialog` would truncate long error lines instead of wrapping them).
+    Open/close only through `openPopup`/`closePopup` (or a component's
+    `Open`); closing the last one refocuses the view that was focused
+    before the first (`Stack.Refocus` -> `a.focus`), and `popups.Before()`
+    is the panel a popup was opened from.
   - `insight.go`: the Details sections that explain a module or device
     (Config from all files, Why loaded, Kernel log). The kernel log loads
     through `App.background` like modinfo and is cached per module/device
@@ -58,22 +70,26 @@ end-to-end check of writes is the user's: they run `sudo make install`.
     through `confirm(action)`; with warnings only `y` runs it. The
     `executor` interface runs pkexec (suspending the TUI); tests use
     `fakeExecutor`.
-  - Slow per-module reads (modinfo, params) run through `App.background` and
-    set `detailsDirty`; `layout` re-renders. Tests make `background`
-    synchronous.
-  - A binding whose `when` is false returns `ErrKeybindingNotHandled` so a
-    global binding can take the key; `Gui.ErrorHandler` swallows it when
-    none does (otherwise MainLoop exits). Keep that handler.
+  - Slow per-module reads (modinfo, params) run through `App.background`
+    (a `gocuikit.Background`) and set `detailsDirty`; `layout` re-renders.
+    Tests use `tuitest.Inline`, which makes it synchronous.
+  - A binding whose `When` is false declines the key so a global binding
+    can take it; `Keymap.Apply` wraps `Gui.ErrorHandler` so a key nobody
+    takes does nothing (otherwise MainLoop exits). Never replace
+    `ErrorHandler` after `registerBindings`.
   - gocui wraps lines without indentation, so text that may be long goes
-    through `details.hang` / `indentWrap` (ANSI-aware) instead.
+    through `details.hang` / `gocuikit.IndentWrap` (SGR-aware) instead.
+    Widths are terminal cells: `gocuikit.StringWidth`/`Fit`/`PadRight`,
+    never `len` or rune counts.
 
 ## UI tests
 
-- `newTestApp` renders headlessly (`NewGuiOpts{Headless: true}`); `press`
-  dispatches keys through the binding table like gocui does, including
-  passing leftover errors through `Gui.ErrorHandler` (a non-nil result means
-  the real app would exit). Assertions use `flat()` so they survive
-  wrapping. Check log content via `logText()`, helper calls via
+- `newTestApp` renders headlessly (`tuitest.New`); `press` is
+  `tuitest.Press`, which dispatches keys exactly like gocui's event loop,
+  including passing leftover errors through `Gui.ErrorHandler` (a non-nil
+  result means the real app would exit). `typeText` is `tuitest.TypeInto`
+  on the focused view. Assertions use `flat()` (`tuitest.Flat`) so they
+  survive wrapping. Check log content via `logText()`, helper calls via
   `assertCalls`.
 - gocui keeps the screen in a package global: one Gui per test, never
   `t.Parallel()`.
@@ -97,16 +113,33 @@ end-to-end check of writes is the user's: they run `sudo make install`.
   root-only params). Show a clear message in the panel / log; never panic.
 - Text from sysfs, modinfo, ID databases and config files is untrusted (a USB
   device picks its own product string): parsers pass it through
-  `kmod.Clean`, and the UI renders errors with `errText`. Never write raw
+  `termsafe.String` (`termsafe.Lines` for command output), and the UI
+  renders errors with `errText` (`termsafe.Error`). Never write raw
   external text into a view; ESC or a newline would restyle the UI or split
   a list row so it no longer matches the selected item.
 - Module names are normalized with `kmod.Normalize` (`-` -> `_`) before
   comparing; /proc/modules uses `_`, modules.dep file names often use `-`.
 - Prefer the standard library. Ask before adding any dependency (tests use
-  plain `testing`, no testify).
+  plain `testing`, no testify). gocuikit is the one UI library besides
+  gocui.
 - Parsers get table-driven tests against fixtures in
   `internal/kmod/testdata/`. Fixtures are trimmed copies of real output
   (Ubuntu 26.04, kernel 7.0.0-38-generic). Keep them byte-exact.
+
+## gocuikit
+
+`github.com/cristianradulescu/gocuikit` (local checkout:
+`~/Development/gocuikit`, its `PLAN.md` tracks the migrations of the apps
+that use it) holds the generic pieces: `Keymap`, `Stack` with `Prompt`,
+`Popup`, `Dialog` and `Custom`, `List[T]`, text helpers, `Background`,
+`SetView`; `termsafe` for untrusted text; `tuitest` for headless tests.
+
+- go.mod pins a pseudo-version of its `main`. To pick up a change, commit
+  and push it in gocuikit first, then `go get
+  github.com/cristianradulescu/gocuikit@<commit>`.
+- Generic fixes and features go into gocuikit, not into a kmodtui copy.
+  kmodtui-specific popups stay `Custom` panels here.
+- gocuikit must pin the same gocui commit as kmodtui.
 
 ## gocui: use the jesseduffield fork, not jroimartin/gocui
 
@@ -120,7 +153,8 @@ end-to-end check of writes is the user's: they run `sudo make install`.
   - `g.SetView(name, x0, y0, x1, y1, overlaps)` returns the new view **and**
     a wrapped `ErrUnknownView` on first creation. There is no
     `IsUnknownView`/`IsQuit`, and the go-errors wrapper has no `Unwrap`, so
-    `errors.Is` does not work for it. Use the `ui.setView` helper.
+    `errors.Is` does not work for it. Use `gocuikit.SetView` /
+    `gocuikit.IsUnknownView`.
   - `SetKeybinding(view, key any, mod, handler)`: key is a `gocui.Key` or a
     rune. Dispatch order: view binding, then the editor (editable views),
     then global (`""`) bindings. Rune bindings never fire in editable views.

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cristianradulescu/gocuikit"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
@@ -27,13 +29,14 @@ func (a *App) kernelLogFor(key string, terms []string) *kernelLog {
 		return kl
 	}
 	a.pending["log:"+key] = true
-	a.background(func() func() {
+	a.background(func() func() error {
 		lines, op := a.src.KernelLog(terms, logLines)
-		return func() {
+		return func() error {
 			delete(a.pending, "log:"+key)
 			a.klog[key] = &kernelLog{terms: terms, lines: lines, cmd: op.Cmd, err: op.Err}
 			a.logOps(op)
 			a.detailsDirty = true
+			return nil
 		}
 	})
 	return a.klog[key]
@@ -85,7 +88,7 @@ func (a *App) logSection(d *details, key string, terms []string) string {
 		d.line("  " + dim("journalctl only shows kernel messages to members of the adm or systemd-journal groups."))
 	default:
 		for _, l := range kl.lines {
-			d.hang("  "+dim(fit(l.Time, 15))+" ", l.Msg)
+			d.hang("  "+dim(gocuikit.Fit(l.Time, 15))+" ", l.Msg)
 		}
 	}
 	return kl.cmd

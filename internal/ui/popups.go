@@ -7,31 +7,40 @@ import (
 
 	"github.com/jesseduffield/gocui"
 
+	"github.com/cristianradulescu/gocuikit"
+
 	"github.com/cristianradulescu/kmodtui/internal/kmod"
 )
 
-// Popups stack: the filter prompt, the keybindings help, the confirmation
-// dialog, the parameters list, the value prompt and messages. The topmost
-// popup has the focus; closing the last one returns to the view that was
-// focused before the first one opened.
+// Popups share one gocuikit.Stack: the filter prompt, the keybindings help,
+// the confirmation dialog, the parameters list, the value prompt and
+// messages. The topmost popup has the focus; closing the last one
+// refocuses the view that was focused before the first one opened.
 
-func (a *App) topPopup() string {
-	if len(a.popups) == 0 {
-		return ""
+func (a *App) initPopups(g *gocui.Gui) {
+	a.popups = gocuikit.NewStack(g)
+	a.popups.Refocus = func(view string) error {
+		if view == "" {
+			view = viewModules
+		}
+		return a.focus(view)
 	}
-	return a.popups[len(a.popups)-1]
+	a.filterPrompt = &gocuikit.Prompt{
+		Name: viewFilter, Stack: a.popups, Configure: a.configure,
+		// One line in the key-hint bar, right after the "Filter:" label.
+		Place: func(maxX, maxY int) gocuikit.Rect {
+			return gocuikit.Rect{X0: len("Filter: ") - 1, Y0: maxY - 2, X1: maxX, Y1: maxY}
+		},
+		OnChange: func(text string) { a.applyFilter(a.popups.Before(), strings.TrimSpace(text)) },
+	}
+	a.valuePrompt = &gocuikit.Prompt{Name: viewValue, Stack: a.popups, Configure: a.configure}
+	a.help = &gocuikit.Popup{Name: viewHelp, Title: "Keybindings", Stack: a.popups, Configure: a.configure}
 }
 
-func (a *App) openPopup(name string) error {
-	if len(a.popups) == 0 {
-		a.beforePopup = a.currentView()
-	}
-	a.popups = append(a.popups, name)
-	a.g.Cursor = name == viewFilter || name == viewValue
-	if err := a.g.ForceLayoutAndRedraw(); err != nil {
-		return err
-	}
-	if _, err := a.g.SetCurrentView(name); err != nil {
+func (a *App) topPopup() string { return a.popups.Top() }
+
+func (a *App) openPopup(c gocuikit.Component) error {
+	if err := a.popups.Open(c); err != nil {
 		return err
 	}
 	a.renderBar()
@@ -39,20 +48,7 @@ func (a *App) openPopup(name string) error {
 }
 
 func (a *App) closePopup() error {
-	if len(a.popups) == 0 {
-		return nil
-	}
-	name := a.topPopup()
-	a.popups = a.popups[:len(a.popups)-1]
-	if err := a.g.DeleteView(name); err != nil {
-		return err
-	}
-	top := a.topPopup()
-	a.g.Cursor = top == viewFilter || top == viewValue
-	if top == "" {
-		return a.focus(a.beforePopup)
-	}
-	if _, err := a.g.SetCurrentView(top); err != nil {
+	if err := a.popups.CloseTop(); err != nil {
 		return err
 	}
 	a.renderBar()
@@ -60,33 +56,21 @@ func (a *App) closePopup() error {
 }
 
 func (a *App) closeAllPopups() error {
-	for len(a.popups) > 0 {
-		if err := a.closePopup(); err != nil {
-			return err
-		}
+	if err := a.popups.CloseAll(); err != nil {
+		return err
 	}
+	a.renderBar()
 	return nil
 }
 
-// layoutPopups positions the open popups, creating and filling them on
-// first use, and stacks them in opening order.
-func (a *App) layoutPopups(g *gocui.Gui, maxX, maxY int) error {
-	for _, name := range a.popups {
-		var x0, y0, x1, y1 int
-		switch name {
-		case viewFilter:
-			// One line in the key-hint bar, right after the "Filter:" label.
-			x0, y0, x1, y1 = len("Filter: ")-1, maxY-2, maxX, maxY
-		case viewValue:
-			w := min(maxX-4, 60)
-			x0, y0 = (maxX-w)/2, maxY/2-1
-			x1, y1 = x0+w, y0+2
-		default:
-			w, h := a.popupSize(name, maxX, maxY)
-			x0, y0 = (maxX-w)/2, (maxY-h)/2
-			x1, y1 = x0+w, y0+h
-		}
-		v, created, err := setView(g, name, x0, y0, x1, y1)
+// panel is one of kmodtui's own popups (confirm, params, message): a
+// centered box sized by popupSize, filled by fillPopup when created.
+func (a *App) panel(name string) *gocuikit.Custom {
+	return &gocuikit.Custom{Name: name, Draw: func(g *gocui.Gui) error {
+		maxX, maxY := g.Size()
+		w, h := a.popupSize(name, maxX, maxY)
+		x0, y0 := (maxX-w)/2, (maxY-h)/2
+		v, created, err := gocuikit.SetView(g, name, gocuikit.Rect{X0: x0, Y0: y0, X1: x0 + w, Y1: y0 + h})
 		if err != nil {
 			return err
 		}
@@ -94,24 +78,18 @@ func (a *App) layoutPopups(g *gocui.Gui, maxX, maxY int) error {
 			a.configure(v)
 			a.fillPopup(v)
 		}
-		if _, err := g.SetViewOnTop(name); err != nil {
-			return err
-		}
-	}
-	return nil
+		return nil
+	}}
 }
 
 func (a *App) popupSize(name string, maxX, maxY int) (int, int) {
 	w := min(maxX-4, 88)
 	lines := 10
 	switch name {
-	case viewHelp:
-		w = min(maxX-4, 72)
-		lines = strings.Count(a.helpText(), "\n") + 1
 	case viewConfirm:
 		lines = strings.Count(a.confirmText(w-1), "\n") + 1
 	case viewParams:
-		lines = a.params.len() + 4 // header, rows, blank, two description lines
+		lines = a.params.Len() + 4 // header, rows, blank, two description lines
 	case viewMessage:
 		lines = strings.Count(a.message, "\n") + 2
 	}
@@ -120,25 +98,11 @@ func (a *App) popupSize(name string, maxX, maxY int) (int, int) {
 
 func (a *App) fillPopup(v *gocui.View) {
 	switch v.Name() {
-	case viewFilter:
-		v.Frame = false
-		v.Editable = true
-		v.Editor = gocui.EditorFunc(a.filterEditor)
-		v.TextArea.TypeString(a.filters[a.listKey(a.beforePopup)])
-		v.RenderTextArea()
-	case viewHelp:
-		fmt.Fprint(v, a.helpText())
 	case viewConfirm:
 		a.renderConfirm()
 	case viewParams:
 		v.Title = "Parameters of " + a.paramModule
 		a.renderParams()
-	case viewValue:
-		if r, ok := a.params.selected(); ok {
-			v.Title = a.paramModule + "." + r.name + " ="
-			v.TextArea.TypeString(r.initial())
-			v.RenderTextArea()
-		}
 	case viewMessage:
 		v.Title = "kmodtui"
 		fmt.Fprint(v, a.message)
@@ -147,14 +111,12 @@ func (a *App) fillPopup(v *gocui.View) {
 
 // Filter prompt.
 
-func (a *App) openFilter() error { return a.openPopup(viewFilter) }
-
-func (a *App) filterEditor(v *gocui.View, key gocui.Key, ch rune, mod gocui.Modifier) bool {
-	handled := gocui.SimpleEditor(v, key, ch, mod)
-	if handled {
-		a.applyFilter(a.beforePopup, strings.TrimSpace(v.TextArea.GetContent()))
+func (a *App) openFilter() error {
+	if err := a.filterPrompt.Open(a.filters[a.listKey(a.currentView())]); err != nil {
+		return err
 	}
-	return handled
+	a.renderBar()
+	return nil
 }
 
 // applyFilter filters the list the given panel shows right now.
@@ -163,13 +125,13 @@ func (a *App) applyFilter(view, f string) {
 	a.filters[key] = f
 	switch key {
 	case "modules":
-		a.mods.setFilter(f)
+		a.mods.SetFilter(f)
 	case "devices":
-		a.devs.setFilter(f)
+		a.devs.SetFilter(f)
 	case "boot":
-		a.bootList.setFilter(f)
+		a.bootList.SetFilter(f)
 	case "allconf":
-		a.allList.setFilter(f)
+		a.allList.SetFilter(f)
 	}
 	if view == viewBoot {
 		a.renderBoot()
@@ -182,7 +144,7 @@ func (a *App) applyFilter(view, f string) {
 func (a *App) closeFilter() error { return a.closePopup() }
 
 func (a *App) cancelFilter() error {
-	a.applyFilter(a.beforePopup, "")
+	a.applyFilter(a.popups.Before(), "")
 	return a.closePopup()
 }
 
@@ -194,7 +156,14 @@ func (a *App) clearFilter() error {
 
 // Help and messages.
 
-func (a *App) openHelp() error  { return a.openPopup(viewHelp) }
+func (a *App) openHelp() error {
+	if err := a.help.Open(a.helpText()); err != nil {
+		return err
+	}
+	a.renderBar()
+	return nil
+}
+
 func (a *App) closeHelp() error { return a.closePopup() }
 
 func (a *App) showMessage(text string) error {
@@ -204,14 +173,14 @@ func (a *App) showMessage(text string) error {
 			return err
 		}
 	}
-	return a.openPopup(viewMessage)
+	return a.openPopup(a.panel(viewMessage))
 }
 
 // Confirmation dialog.
 
 func (a *App) confirm(act *action) error {
 	a.act = act
-	return a.openPopup(viewConfirm)
+	return a.openPopup(a.panel(viewConfirm))
 }
 
 func (a *App) renderConfirm() {
@@ -407,8 +376,8 @@ func (a *App) openParams() error {
 		return a.showMessage(e.Name + " has no parameters.")
 	}
 	a.paramModule = e.Name
-	a.params.set(rows)
-	return a.openPopup(viewParams)
+	a.params.Set(rows)
+	return a.openPopup(a.panel(viewParams))
 }
 
 func (a *App) renderParams() {
@@ -418,16 +387,16 @@ func (a *App) renderParams() {
 	}
 	v.Clear()
 	nameW, valueW := 0, 0
-	for i := 0; i < a.params.len(); i++ {
-		r := a.params.at(i)
-		nameW = max(nameW, len(r.name))
-		valueW = max(valueW, len(r.value))
+	for i := 0; i < a.params.Len(); i++ {
+		r := a.params.At(i)
+		nameW = max(nameW, gocuikit.StringWidth(r.name))
+		valueW = max(valueW, gocuikit.StringWidth(r.value))
 	}
 	nameW, valueW = min(nameW, 28), min(valueW, 12)
 	var sb strings.Builder
-	sb.WriteString(dim(padRight("parameter", nameW)+"  "+padRight("now", valueW)+"  at next load") + "\n")
-	for i := 0; i < a.params.len(); i++ {
-		r := a.params.at(i)
+	sb.WriteString(dim(gocuikit.PadRight("parameter", nameW)+"  "+gocuikit.PadRight("now", valueW)+"  at next load") + "\n")
+	for i := 0; i < a.params.Len(); i++ {
+		r := a.params.At(i)
 		now := dim("—")
 		if r.hasValue {
 			now = r.value
@@ -443,11 +412,11 @@ func (a *App) renderParams() {
 		if r.hasValue && !r.writable {
 			ro = dim("  read-only now")
 		}
-		sb.WriteString(padRight(r.name, nameW) + "  " + padRight(now, valueW) + "  " + padRight(boot, 12) + ro + "\n")
+		sb.WriteString(gocuikit.PadRight(r.name, nameW) + "  " + gocuikit.PadRight(now, valueW) + "  " + gocuikit.PadRight(boot, 12) + ro + "\n")
 	}
 	// The selected parameter's description, below the table.
-	if r, ok := a.params.selected(); ok && r.desc != "" {
-		sb.WriteString("\n" + indentWrap(dim(r.desc), v.InnerWidth(), 0) + "\n")
+	if r, ok := a.params.Selected(); ok && r.desc != "" {
+		sb.WriteString("\n" + gocuikit.IndentWrap(dim(r.desc), v.InnerWidth(), 0) + "\n")
 	}
 	fmt.Fprint(v, sb.String())
 	a.syncParamsSelection()
@@ -456,24 +425,32 @@ func (a *App) renderParams() {
 // syncParamsSelection highlights the selected parameter; row 0 is the header.
 func (a *App) syncParamsSelection() {
 	if v := a.view(viewParams); v != nil {
-		v.FocusPoint(0, a.params.sel+1, true)
-		v.Footer = a.params.footer()
+		v.FocusPoint(0, a.params.Index()+1, true)
+		v.Footer = a.params.Footer()
 	}
 	a.renderBar()
 }
 
 func (a *App) editParam() error {
+	r, ok := a.params.Selected()
+	if !ok {
+		return nil
+	}
 	a.valueErr = ""
-	return a.openPopup(viewValue)
+	a.valuePrompt.Title = a.paramModule + "." + r.name + " ="
+	if err := a.valuePrompt.Open(r.initial()); err != nil {
+		return err
+	}
+	a.renderBar()
+	return nil
 }
 
 func (a *App) submitValue() error {
-	v := a.view(viewValue)
-	r, ok := a.params.selected()
-	if v == nil || !ok {
+	r, ok := a.params.Selected()
+	if !a.valuePrompt.Active() || !ok {
 		return nil
 	}
-	value := strings.TrimSpace(v.TextArea.GetContent())
+	value := strings.TrimSpace(a.valuePrompt.Text())
 	if err := kmod.ValidParamValue(value); err != nil {
 		a.valueErr = err.Error()
 		a.renderBar()
@@ -483,7 +460,7 @@ func (a *App) submitValue() error {
 }
 
 func (a *App) clearParamBoot() error {
-	r, ok := a.params.selected()
+	r, ok := a.params.Selected()
 	if !ok || r.boot == "" {
 		return nil
 	}
